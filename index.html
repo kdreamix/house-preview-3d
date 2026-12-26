@@ -1,0 +1,3313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>2-Storey House Studio — Interactive 3D Floor Plan Preview</title>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/"
+  }
+}
+</script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --panel-bg: rgba(18, 20, 22, 0.82);
+    --panel-border: rgba(255, 255, 255, 0.11);
+    --card-bg: rgba(255, 255, 255, 0.06);
+    --card-hover: rgba(255, 255, 255, 0.12);
+    --text: #f3f1ec;
+    --muted: #a19e96;
+    --accent: #d9a441;
+    --accent-blue: #3b82f6;
+  }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    background: #141618;
+    color: var(--text);
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+  #canvas-container {
+    position: fixed; inset: 0;
+    cursor: grab;
+  }
+  #canvas-container.dragging { cursor: grabbing; }
+  #canvas-container.hover-movable { cursor: move; }
+
+  #loader {
+    position: fixed; inset: 0; z-index: 100;
+    background: #17191b;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    transition: opacity 0.45s ease, visibility 0.45s ease;
+  }
+  #loader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  .spinner {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 2.5px solid rgba(255,255,255,0.14);
+    border-top-color: #d9a441;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #btn-open-panel {
+    position: fixed; top: 14px; left: 14px; z-index: 30;
+    display: none; align-items: center; gap: 7px;
+    padding: 8px 13px; border-radius: 12px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(16px);
+    color: var(--text); font-size: 12px; font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.32);
+  }
+  #btn-open-panel:hover { background: rgba(28, 31, 34, 0.92); }
+  #btn-open-panel.visible { display: flex; }
+
+  #sidebar {
+    position: fixed; top: 14px; left: 14px; bottom: 14px;
+    width: 278px; z-index: 25;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 12px 36px rgba(0,0,0,0.38);
+    display: flex; flex-direction: column;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    overflow: hidden;
+  }
+  #sidebar.collapsed {
+    transform: translateX(-306px);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .sidebar-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 11px 13px 9px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    flex-shrink: 0;
+  }
+  .sidebar-title { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; }
+  .sidebar-sub { font-size: 10px; color: var(--muted); margin-top: 1px; }
+  .icon-btn {
+    width: 28px; height: 28px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.09);
+    background: var(--card-bg); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .icon-btn:hover { background: var(--card-hover); }
+
+  .sidebar-body {
+    flex: 1; overflow-y: auto; padding: 10px 12px 14px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .sidebar-body::-webkit-scrollbar { width: 5px; }
+  .sidebar-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 4px; }
+
+  .section-label {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--muted);
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 5px;
+  }
+  .section-badge {
+    font-size: 9.5px; font-weight: 600; text-transform: none; letter-spacing: 0;
+    color: #d6d3cb; opacity: 0.9;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+
+  .btn {
+    border: 1px solid rgba(255,255,255,0.08);
+    background: var(--card-bg);
+    color: #e4e2dc;
+    font-size: 10.5px; font-weight: 500;
+    padding: 6px 6px; border-radius: 9px;
+    cursor: pointer; transition: all 0.15s ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    text-align: center; line-height: 1.15;
+  }
+  .btn:hover { background: var(--card-hover); border-color: rgba(255,255,255,0.18); }
+  .btn.active {
+    background: var(--accent-blue);
+    border-color: rgba(147, 197, 253, 0.55);
+    color: #ffffff; font-weight: 600;
+    box-shadow: 0 2px 10px rgba(59, 130, 246, 0.35);
+  }
+  .btn.active-warm {
+    background: #f5f2eb; color: #18181b; font-weight: 600; border-color: #ffffff;
+  }
+  .btn.active-night {
+    background: #4f46e5; color: #ffffff; font-weight: 600; border-color: rgba(165, 180, 252, 0.55);
+  }
+  .btn.active-green {
+    background: #10b981; color: #ffffff; font-weight: 600; border-color: rgba(110, 231, 183, 0.5);
+  }
+  .btn.active-amber {
+    background: #d97706; color: #ffffff; font-weight: 600; border-color: rgba(252, 211, 77, 0.5);
+  }
+  .btn-xs { padding: 3px 7px; font-size: 10px; border-radius: 6px; }
+
+  .swatch-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .swatch-btn {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 5px 4px 4px; border-radius: 9px;
+    background: rgba(255,255,255,0.045);
+    border: 1.5px solid rgba(255,255,255,0.09);
+    cursor: pointer; transition: all 0.15s ease; color: #e4e2dc;
+  }
+  .swatch-btn:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.24); }
+  .swatch-btn.active {
+    background: rgba(255,255,255,0.14);
+    border-color: #f3d27a;
+    box-shadow: 0 0 0 1px rgba(243, 210, 122, 0.45);
+  }
+  .swatch-chip {
+    width: 100%; height: 20px; border-radius: 5px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.05) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgba(0,0,0,0.07) 0 1px, transparent 1px 3px);
+  }
+  .swatch-btn-wide {
+    grid-column: 1 / -1;
+    flex-direction: row; justify-content: space-between;
+    padding: 5px 8px; gap: 8px;
+  }
+  .swatch-chip-leather {
+    width: 34px; height: 17px; flex-shrink: 0; border-radius: 5px;
+    border: 1px solid rgba(255,255,255,0.24);
+    background: linear-gradient(135deg, #35383e 0%, #191a1d 48%, #0e0f11 100%);
+    box-shadow: inset 0 1px 2px rgba(255,255,255,0.18);
+  }
+  .swatch-name { font-size: 10px; font-weight: 600; line-height: 1.1; }
+  .swatch-code { font-size: 8.5px; color: var(--muted); }
+
+  .divider { height: 1px; background: rgba(255,255,255,0.08); margin: 1px 0; }
+
+  .layout-desc {
+    font-size: 10px; color: #b9b5ac; line-height: 1.35;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 8px; padding: 6px 8px; margin-top: 5px;
+  }
+
+  #top-right-hud {
+    position: fixed; top: 14px; right: 14px; z-index: 20;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .hud-pill {
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(14px);
+    padding: 6px 11px; border-radius: 10px;
+    font-size: 11px; color: #dcd9d0;
+    display: inline-flex; align-items: center; gap: 6px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+  }
+  .hud-btn {
+    background: var(--panel-bg);
+    border: 1px solid rgba(243, 210, 122, 0.35);
+    backdrop-filter: blur(14px);
+    padding: 6px 12px; border-radius: 10px;
+    font-size: 11px; font-weight: 600; color: #f6e09e;
+    display: inline-flex; align-items: center; gap: 6px;
+    cursor: pointer; transition: all 0.15s;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+  }
+  .hud-btn:hover { background: rgba(34, 38, 42, 0.94); border-color: #f3d27a; }
+  .dot-live { width: 7px; height: 7px; border-radius: 50%; background: #34d399; }
+  .dot-locked { width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; }
+
+  #selection-bar {
+    position: fixed; bottom: 16px; left: 50%;
+    transform: translateX(-50%) translateY(90px);
+    z-index: 28;
+    background: rgba(18, 20, 22, 0.88);
+    border: 1px solid rgba(255,255,255,0.15);
+    backdrop-filter: blur(18px);
+    border-radius: 14px;
+    padding: 8px 12px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    opacity: 0; pointer-events: none;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    max-width: calc(100vw - 32px);
+  }
+  #selection-bar.visible {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1; pointer-events: auto;
+  }
+  .sel-meta { display: flex; flex-direction: column; min-width: 124px; }
+  .sel-name { font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; }
+  .sel-coords { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sel-divider { width: 1px; height: 24px; background: rgba(255,255,255,0.12); }
+  .sel-group { display: flex; align-items: center; gap: 4px; }
+  input[type="range"]#sel-rot-slider { width: 82px; accent-color: #d9a441; cursor: pointer; }
+
+  #toast {
+    position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+    z-index: 40;
+    background: rgba(16, 18, 20, 0.92); color: #f3f1ec;
+    border: 1px solid rgba(255,255,255,0.16);
+    padding: 7px 14px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 500;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  #toast.show { opacity: 1; }
+
+  @media (max-width: 720px) {
+    #sidebar { width: 256px; }
+    #selection-bar { flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px 10px; }
+  }
+</style>
+</head>
+<body>
+  <div id="loader">
+    <div class="spinner"></div>
+    <div style="font-size:12px;color:#b8b4aa;letter-spacing:0.03em;">Building 2-Storey Architectural House (62 m²)…</div>
+  </div>
+
+  <div id="canvas-container"></div>
+
+  <button id="btn-open-panel" title="Show Controls">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    Controls
+  </button>
+
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div>
+        <div class="sidebar-title">2-Storey House Studio</div>
+        <div class="sidebar-sub">62.0 m² (667 sq ft) · Ground + First Floor</div>
+      </div>
+      <button id="btn-collapse-panel" class="icon-btn" title="Hide Sidebar">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+    </div>
+
+    <div class="sidebar-body">
+      <!-- Floor Level & Rooms -->
+      <div>
+        <div class="section-label">
+          <span>Floor &amp; Rooms</span>
+          <span class="section-badge" id="floor-badge">Ground · 32.9 m²</span>
+        </div>
+        <div class="grid-3" style="margin-bottom:5px;">
+          <button class="btn floor-btn active" data-floor="ground">Ground</button>
+          <button class="btn floor-btn" data-floor="first">First Floor</button>
+          <button class="btn floor-btn" data-floor="both">Full House</button>
+        </div>
+        <div class="grid-4" style="margin-bottom:4px;">
+          <button class="btn cam-btn active" data-cam="doorway">Living</button>
+          <button class="btn cam-btn" data-cam="patio">Patio</button>
+          <button class="btn cam-btn" data-cam="kitchen">Kitchen</button>
+          <button class="btn cam-btn" data-cam="groundplan">GF Plan</button>
+        </div>
+        <div class="grid-4">
+          <button class="btn cam-btn" data-cam="bed1">Bed 1</button>
+          <button class="btn cam-btn" data-cam="bath">Bath</button>
+          <button class="btn cam-btn" data-cam="bed2">Bed 2</button>
+          <button class="btn cam-btn" data-cam="dollhouse">3D Cut</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Lighting -->
+      <div>
+        <div class="section-label"><span>Atmosphere</span></div>
+        <div class="grid-2">
+          <button id="btn-day" class="btn active-warm">☀ Daylight</button>
+          <button id="btn-night" class="btn">☾ Evening</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Sternzeit Design Retrostar 4-Seater Sofa -->
+      <div>
+        <div class="section-label">
+          <span>Retrostar 4-Seater Sofa</span>
+          <span class="section-badge" id="sofa-color-label">Sun Yellow · NL21</span>
+        </div>
+        <div class="swatch-grid" id="sofa-swatches">
+          <button class="swatch-btn active" data-sofa="sun_yellow" title="Sun Yellow / Sonnengelb (NL21)">
+            <span class="swatch-chip" style="background-color:#B5943C;"></span>
+            <span class="swatch-name">Sun Yellow</span>
+            <span class="swatch-code">NL21</span>
+          </button>
+          <button class="swatch-btn" data-sofa="alabaster" title="Alabaster (NL10)">
+            <span class="swatch-chip" style="background-color:#D7D4C5;"></span>
+            <span class="swatch-name">Alabaster</span>
+            <span class="swatch-code">NL10</span>
+          </button>
+          <button class="swatch-btn" data-sofa="terracotta" title="Terracotta / Terrakotta (NL25)">
+            <span class="swatch-chip" style="background-color:#632924;"></span>
+            <span class="swatch-name">Terracotta</span>
+            <span class="swatch-code">NL25</span>
+          </button>
+          <button class="swatch-btn" data-sofa="opal_green" title="Opal Green / Opalgrün (NL52)">
+            <span class="swatch-chip" style="background-color:#243E32;"></span>
+            <span class="swatch-name">Opal Green</span>
+            <span class="swatch-code">NL52</span>
+          </button>
+          <button class="swatch-btn" data-sofa="cobalt_blue" title="Cobalt Blue / Kobaltblau (NL60)">
+            <span class="swatch-chip" style="background-color:#1B3152;"></span>
+            <span class="swatch-name">Cobalt Blue</span>
+            <span class="swatch-code">NL60</span>
+          </button>
+          <button class="swatch-btn" data-sofa="rock_gray" title="Rock Gray / Felsengrau (NL72)">
+            <span class="swatch-chip" style="background-color:#535A61;"></span>
+            <span class="swatch-name">Rock Gray</span>
+            <span class="swatch-code">NL72</span>
+          </button>
+          <button class="swatch-btn swatch-btn-wide" data-sofa="black_leather" title="Black Leather / Leder Schwarz (Full-Grain)">
+            <span style="display:flex;align-items:center;gap:7px;">
+              <span class="swatch-chip-leather"></span>
+              <span class="swatch-name">Black Leather</span>
+            </span>
+            <span class="swatch-code">Full-Grain</span>
+          </button>
+        </div>
+
+        <div class="grid-2" style="margin-top:6px;">
+          <button class="btn leg-btn active" data-legs="walnut">Walnut Legs</button>
+          <button class="btn leg-btn" data-legs="oak">Natural Oak</button>
+        </div>
+        <div class="grid-2" style="margin-top:5px;">
+          <button class="btn piping-btn active" data-piping="no">No Piping</button>
+          <button class="btn piping-btn" data-piping="yes">With Piping</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Carpet & Furnishings -->
+      <div>
+        <div class="section-label">
+          <span>Carpet Style</span>
+          <button id="btn-toggle-rug" class="btn btn-xs active-green">Shown</button>
+        </div>
+        <div class="grid-2">
+          <button data-rug="boucle" class="btn rug-style-btn active">Warm Bouclé</button>
+          <button data-rug="berber" class="btn rug-style-btn">Berber Weave</button>
+          <button data-rug="tatami" class="btn rug-style-btn">Jute &amp; Border</button>
+          <button data-rug="persian" class="btn rug-style-btn">Washed Vintage</button>
+        </div>
+        <div class="section-label" style="margin-top:8px;margin-bottom:0;">
+          <span>Dining Chairs</span>
+          <button id="btn-toggle-chairs" class="btn btn-xs active-green">Shown</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Architecture: Skirting & Plastering -->
+      <div>
+        <div class="section-label"><span>Skirting Style</span></div>
+        <div class="grid-3">
+          <button data-skirting="victorian" class="btn skirting-style-btn active">Victorian</button>
+          <button data-skirting="chamfered" class="btn skirting-style-btn">Chamfered</button>
+          <button data-skirting="shadowgap" class="btn skirting-style-btn">Shadow-Gap</button>
+        </div>
+
+        <div class="section-label" style="margin-top:8px;"><span>Plastering Style</span></div>
+        <div class="grid-2">
+          <button data-plaster="floral" class="btn plaster-style-btn active">Victorian Floral</button>
+          <button data-plaster="georgian" class="btn plaster-style-btn">Georgian Rings</button>
+          <button data-plaster="artdeco" class="btn plaster-style-btn">Art Deco Step</button>
+          <button data-plaster="minimal" class="btn plaster-style-btn">Minimal Cove</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Reception Layout Presets & Tools -->
+      <div>
+        <div class="section-label"><span>Reception Layout Presets</span></div>
+        <div class="grid-2">
+          <button data-layout="doorway" class="btn layout-btn active">Classic Lounge</button>
+          <button data-layout="patio" class="btn layout-btn">Patio Dining</button>
+          <button data-layout="wallhugger" class="btn layout-btn">Wall Hugger</button>
+          <button data-layout="floating" class="btn layout-btn">Floating Sofa</button>
+          <button data-layout="flipped" class="btn layout-btn">Flipped</button>
+          <button data-layout="garden" class="btn layout-btn">Garden View</button>
+          <button data-layout="conversation" class="btn layout-btn">Bar Divider</button>
+          <button data-layout="gallery" class="btn layout-btn">Open Gallery</button>
+        </div>
+        <div class="layout-desc" id="layout-desc">Classic lounge near the patio doors with dining by the interior entrance.</div>
+
+        <div class="grid-3" style="margin-top:7px;">
+          <button id="btn-drag-lock" class="btn" title="Lock/Unlock Dragging (L)">🔓 Unlock</button>
+          <button id="btn-save-layout" class="btn" title="Save to Browser">Save</button>
+          <button id="btn-reset-layout" class="btn" title="Reset Layout">Reset</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Top-right quick mode & Share button -->
+  <div id="top-right-hud">
+    <div class="hud-pill" id="mode-indicator">
+      <span class="dot-live" id="mode-dot"></span>
+      <span id="mode-text">Drag any item · Orbit empty space</span>
+    </div>
+    <button class="hud-btn" id="btn-share-link" title="Copy Shareable Link with Current Layout & Settings">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      Share Link
+    </button>
+  </div>
+
+  <!-- Compact bottom selection bar -->
+  <div id="selection-bar">
+    <div class="sel-meta">
+      <span class="sel-name" id="sel-name">Retrostar 4-Seater Sofa</span>
+      <span class="sel-coords" id="sel-coords">X -1.36m · Z -0.82m · 90°</span>
+    </div>
+    <div class="sel-divider"></div>
+    <div class="sel-group">
+      <button class="btn btn-xs" id="btn-rot-ccw45" title="Rotate -45° (Q)">↺ 45°</button>
+      <button class="btn btn-xs" id="btn-rot-ccw15" title="Rotate -15°">-15°</button>
+      <input type="range" id="sel-rot-slider" min="-180" max="180" step="1" value="0" title="Rotate Angle" />
+      <button class="btn btn-xs" id="btn-rot-cw15" title="Rotate +15°">+15°</button>
+      <button class="btn btn-xs" id="btn-rot-cw45" title="Rotate +45° (E)">↻ 45°</button>
+    </div>
+    <div class="sel-divider"></div>
+    <div class="sel-group">
+      <button class="btn btn-xs" id="btn-snap-grid" title="Toggle 10 cm Grid Snap">Snap: Off</button>
+      <button class="btn btn-xs" id="btn-deselect" title="Deselect (Esc)">Done</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// ============================================================
+// 1. EXACT FLOOR PLAN ARCHITECTURAL CONSTANTS (62.0 m² 2-STOREY HOUSE)
+// ============================================================
+// Main house interior footprint: W = 3.73 m (12'3"), Total Main Depth = 7.54 m (4.62 Reception + 2.92 Kitchen)
+const HOUSE_W = 3.73;        // X: -1.865 to +1.865
+const HALF_W  = HOUSE_W / 2; // 1.865
+
+// Ground Floor Z coordinates
+const Z_REAR      = -2.31;   // Patio / Rear garden wall
+const Z_REC_SOUTH =  2.31;   // Reception south wall (depth = 4.62 m / 15'2")
+const Z_FRONT     =  5.23;   // Kitchen / Front main facade wall (Kitchen depth = 2.92 m / 9'7")
+const Z_PORCH     =  6.52;   // Front Entrance Porch wall ("IN")
+
+// Ground Floor X subdivisions
+const X_STAIR_R   = -0.96;   // Right edge of staircase (stair width ~0.905 m)
+const X_HALL_R    = -0.02;   // Right edge of hallway / Left edge of Kitchen (Kitchen width = 1.83 m / 6'0")
+
+// First Floor Z coordinates (Exact match to plan: Bed1 = 3.25m, Mid Bath/Stairs = 1.75m, Bed2 = 2.54m -> total 7.54m!)
+const Z_BED1_S    =  0.94;   // Rear Bedroom south wall (-2.31 + 3.25 = +0.94)
+const Z_BED2_N    =  2.69;   // Front Bedroom north wall (+5.23 - 2.54 = +2.69)
+
+// Heights
+const GF_H        =  2.55;   // Ground Floor ceiling height
+const SLAB_T      =  0.18;   // First Floor structural slab
+const FF_Y        =  GF_H + SLAB_T; // 2.73 m First Floor finished level
+const FF_H        =  2.45;   // First Floor ceiling height
+const FF_TOP      =  FF_Y + FF_H;   // 5.18 m
+
+// Reception Room openings
+const PATIO_DOOR_W = 2.16;
+const PATIO_DOOR_H = 2.14;
+const REC_DOOR_L   = -0.96;
+const REC_DOOR_R   = -0.10;
+const REC_DOOR_W   = REC_DOOR_R - REC_DOOR_L; // 0.86 m
+const REC_DOOR_CX  = (REC_DOOR_L + REC_DOOR_R) / 2;
+const REC_DOOR_H   = 2.06;
+
+// Room clamping bounds
+const BOUNDS_RECEPTION = { minX: -HALF_W, maxX: HALF_W, minZ: Z_REAR, maxZ: Z_REC_SOUTH };
+const BOUNDS_BED1      = { minX: -HALF_W, maxX: HALF_W, minZ: Z_REAR, maxZ: Z_BED1_S };
+const BOUNDS_BED2      = { minX: -HALF_W, maxX: HALF_W, minZ: Z_BED2_N, maxZ: Z_FRONT };
+
+// All 6 Sternzeit Design Retrostar 4-Seater "New Life" Fabric Colors + Full-Grain Black Leather
+const SOFA_COLORS = {
+  sun_yellow:    { name: 'Sun Yellow',    de: 'Sonnengelb',    code: 'NL21',    base: '#b5943c', hi: '#c9aa54', lo: '#8c6e26', sheen: '#ebd38c' },
+  alabaster:     { name: 'Alabaster',     de: 'Alabaster',     code: 'NL10',    base: '#d7d4c5', hi: '#e6e3d8', lo: '#b5b09f', sheen: '#f5f3ea' },
+  terracotta:    { name: 'Terracotta',    de: 'Terrakotta',    code: 'NL25',    base: '#632924', hi: '#7c3831', lo: '#441a16', sheen: '#a85a50' },
+  opal_green:    { name: 'Opal Green',    de: 'Opalgrün',      code: 'NL52',    base: '#243e32', hi: '#325344', lo: '#162920', sheen: '#537a68' },
+  cobalt_blue:   { name: 'Cobalt Blue',   de: 'Kobaltblau',    code: 'NL60',    base: '#1b3152', hi: '#27446e', lo: '#112038', sheen: '#4c6d9c' },
+  rock_gray:     { name: 'Rock Gray',     de: 'Felsengrau',    code: 'NL72',    base: '#535a61', hi: '#676f78', lo: '#3a4046', sheen: '#8a929b' },
+  black_leather: { name: 'Black Leather', de: 'Leder Schwarz', code: 'Leather', base: '#1a1b1e', hi: '#2b2e33', lo: '#0d0e10', sheen: '#42474f', isLeather: true }
+};
+
+const SOFA_LEGS = {
+  walnut: { name: 'Beech, Walnut Stain', base: '#5a3822', grain: '#3c2213', hi: '#734b30' },
+  oak:    { name: 'Oak, Natural',        base: '#c7a272', grain: '#9e794c', hi: '#dbba8c' }
+};
+
+let scene, camera, renderer, controls, pmremGenerator;
+let isNight = false;
+let dragLock = false;
+let snapGrid = false;
+let chairsVisible = true;
+let rugVisible = true;
+let activeFloor = 'ground'; // 'ground' | 'first' | 'both'
+let currentCamKey = 'doorway';
+let currentSofaColor = 'sun_yellow';
+let currentSofaLegs = 'walnut';
+let currentSofaPiping = false;
+let currentRugStyle = 'boucle';
+let currentSkirtingStyle = 'victorian';
+let currentPlasterStyle = 'floral';
+let currentLayoutKey = 'doorway';
+
+// Floor root groups for crisp Ground / First / Full House toggling
+let groundFloorGroup, firstFloorGroup, gfCeilingMesh, ffCeilingMesh;
+let gfLeftWallMesh, ffLeftWallMesh;
+let groundFurnGroup, firstFurnGroup;
+
+// Lighting & environment references
+let envDayTex = null, envNightTex = null;
+let gardenDayTex = null, gardenNightTex = null;
+let skyBackdropMat = null, sunBeamMesh = null;
+let hemiLight, ambientLight, sunLight, windowFillLight, warmBounceLight;
+const pendantLights = [];
+const pendantUpLights = [];
+const paperLanternMats = [];
+const nightGlowSprites = [];
+const houseNightLights = [];   // kitchen, hallway, bedrooms, bathroom warm night lights
+const houseNightBulbs = [];    // emissive materials for bedroom/kitchen/bath lamps
+let phLight, phSpotLight, phBulbMat;
+let sideboardLampLight, sideboardSpotLight, sideboardBulbMat;
+let consoleLampLight, consoleBulbMat;
+
+// Shared materials & groups
+let sharedPlasterPBR = null;
+let sharedFloorMat = null;
+let sharedWallMat = null;
+let sharedCeilingMat = null;
+let sideboardSteelMat = null;
+let roomTrimMat = null;
+let roomPlasterMat = null;
+let skirtingGroup = null;
+let corniceGroup = null;
+const pendantRoseHolders = [];
+let rugGroupRef = null, rugMeshMat = null, rugFringeMat = null;
+const rugFringeMeshes = [];
+let diningChairsGroup = null;
+
+// Sofa material & piping references
+let sofaFabricMat = null;
+let sofaPipingMat = null;
+let sofaWoodMat = null;
+const sofaPipingMeshes = [];
+const sofaTextureCache = {};
+const sofaWoodTexCache = {};
+
+// Movable furniture registry
+const furnitureMap = {};
+const movableMeshes = [];
+let selectedId = null;
+let hoveredId = null;
+let selectionOutlineGroup = null;
+let hoverOutlineGroup = null;
+
+// Camera smooth animation state
+let camAnimating = false;
+const camTargetPos = new THREE.Vector3();
+const camTargetLook = new THREE.Vector3();
+
+// Pointer & drag state
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const dragPlane = new THREE.Plane();
+const dragOffset = new THREE.Vector3();
+const dragIntersect = new THREE.Vector3();
+let pointerDownInfo = null;
+let isDraggingItem = false;
+
+// ============================================================
+// 2. PROCEDURAL PBR TEXTURES & ENVIRONMENT MAPS
+// ============================================================
+function createEnvMap(night) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  if (night) {
+    const bg = ctx.createLinearGradient(0, 0, 0, 256);
+    bg.addColorStop(0, '#282019'); bg.addColorStop(0.45, '#1d1814');
+    bg.addColorStop(0.60, '#2b2117'); bg.addColorStop(1, '#18120c');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 256);
+    [[140, 82, 55, 'rgba(255,195,120,0.85)'], [350, 96, 48, 'rgba(255,185,105,0.72)'],
+     [256, 130, 62, 'rgba(255,170,90,0.45)'], [430, 145, 36, 'rgba(255,190,115,0.55)']].forEach(([x, y, r, col]) => {
+      const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,160,80,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    });
+  } else {
+    const bg = ctx.createLinearGradient(0, 0, 0, 256);
+    bg.addColorStop(0, '#e3e0d8'); bg.addColorStop(0.45, '#d9d5cc');
+    bg.addColorStop(0.55, '#c7b8a0'); bg.addColorStop(1, '#a89274');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 256);
+    const winGrad = ctx.createLinearGradient(185, 44, 328, 178);
+    winGrad.addColorStop(0, '#f8fbff'); winGrad.addColorStop(0.55, '#e3eef7'); winGrad.addColorStop(1, '#c3d5bd');
+    ctx.fillStyle = winGrad; ctx.fillRect(190, 48, 132, 126);
+    const wb = ctx.createRadialGradient(256, 98, 14, 256, 98, 138);
+    wb.addColorStop(0, 'rgba(255,250,240,0.65)'); wb.addColorStop(1, 'rgba(240,246,252,0)');
+    ctx.fillStyle = wb; ctx.fillRect(90, 0, 332, 256);
+  }
+  const equirect = new THREE.CanvasTexture(c);
+  equirect.mapping = THREE.EquirectangularReflectionMapping;
+  equirect.colorSpace = THREE.SRGBColorSpace;
+  const rt = pmremGenerator.fromEquirectangular(equirect);
+  equirect.dispose();
+  return rt.texture;
+}
+
+function createGardenBackdrop(night) {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const ctx = c.getContext('2d');
+  const sky = ctx.createLinearGradient(0, 0, 0, 310);
+  if (night) {
+    sky.addColorStop(0, '#0a101d'); sky.addColorStop(0.5, '#121d33'); sky.addColorStop(1, '#1c2b44');
+  } else {
+    sky.addColorStop(0, '#8fb8df'); sky.addColorStop(0.45, '#c4ddf0'); sky.addColorStop(0.82, '#e6efe9'); sky.addColorStop(1, '#eef0e6');
+  }
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, 1024, 512);
+  if (!night) {
+    const sg = ctx.createRadialGradient(260, 105, 10, 260, 105, 290);
+    sg.addColorStop(0, 'rgba(255,251,236,0.95)'); sg.addColorStop(0.4, 'rgba(255,246,222,0.36)'); sg.addColorStop(1, 'rgba(255,246,222,0)');
+    ctx.fillStyle = sg; ctx.fillRect(0, 0, 620, 380);
+  } else {
+    for (let i = 0; i < 110; i++) {
+      ctx.fillStyle = `rgba(218,234,255,${0.2 + ((i * 37) % 60) / 100})`;
+      ctx.fillRect((i * 197) % 1024, (i * 83) % 210, 1.5, 1.5);
+    }
+  }
+  const lawn = ctx.createLinearGradient(0, 340, 0, 512);
+  if (night) { lawn.addColorStop(0, '#131d15'); lawn.addColorStop(1, '#0c130d'); }
+  else { lawn.addColorStop(0, '#728d5d'); lawn.addColorStop(0.5, '#5d784b'); lawn.addColorStop(1, '#4d653d'); }
+  ctx.fillStyle = lawn; ctx.fillRect(0, 340, 1024, 172);
+  const fenceTop = 268, fenceH = 84;
+  ctx.fillStyle = night ? '#1b1e21' : '#b8a894'; ctx.fillRect(0, fenceTop, 1024, fenceH);
+  for (let y = fenceTop; y < fenceTop + fenceH; y += 9) {
+    ctx.fillStyle = night ? 'rgba(0,0,0,0.35)' : 'rgba(84,68,50,0.22)'; ctx.fillRect(0, y, 1024, 2);
+  }
+  const palettes = night ? ['#0e1812', '#132119', '#192b21', '#21362a'] : ['#3c5636', '#4d6c42', '#628352', '#7d9e66', '#9db87e'];
+  let seed = 42;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  for (let i = 0; i < 6; i++) {
+    const bx = 95 + i * 175 + (rand() - 0.5) * 45;
+    ctx.strokeStyle = night ? '#2b3238' : '#dfd9ce';
+    ctx.lineWidth = 8 + rand() * 5;
+    ctx.beginPath(); ctx.moveTo(bx, 348); ctx.quadraticCurveTo(bx + (rand() - 0.5) * 24, 195, bx + (rand() - 0.5) * 18, 30); ctx.stroke();
+  }
+  for (let i = 0; i < 1600; i++) {
+    const cluster = i % 9;
+    const cx = 60 + cluster * 115 + (rand() - 0.5) * 155;
+    const cy = (i < 1000 ? 145 : 305) + (rand() - 0.5) * (i < 1000 ? 155 : 85);
+    ctx.fillStyle = palettes[Math.floor(rand() * palettes.length)];
+    ctx.globalAlpha = 0.28 + rand() * 0.45;
+    ctx.beginPath(); ctx.ellipse(cx, cy, 6 + rand() * 16, 4 + rand() * 10, rand() * Math.PI, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1.0;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createHerringbonePBR() {
+  const size = 1024, W = 32, K = 4;
+  const cCol = document.createElement('canvas'), cBmp = document.createElement('canvas'), cRgh = document.createElement('canvas');
+  cCol.width = cBmp.width = cRgh.width = size;
+  cCol.height = cBmp.height = cRgh.height = size;
+  const ctxC = cCol.getContext('2d'), ctxB = cBmp.getContext('2d'), ctxR = cRgh.getContext('2d');
+  ctxC.fillStyle = '#8b7152'; ctxC.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#2a2a2a'; ctxB.fillRect(0, 0, size, size);
+  ctxR.fillStyle = '#e8e8e8'; ctxR.fillRect(0, 0, size, size);
+
+  const oakPalette = [
+    [214, 189, 152], [206, 180, 143], [219, 196, 161], [199, 174, 138],
+    [211, 186, 149], [203, 178, 141], [216, 191, 155], [196, 170, 134]
+  ];
+  const hash2 = (a, b) => Math.abs(((a * 73856093) ^ (b * 19349663)) % 997);
+
+  const drawPlank = (px, py, pw, ph, isVert, seed) => {
+    const tone = oakPalette[seed % oakPalette.length];
+    const jitter = ((seed * 13) % 11) - 5;
+    const r = Math.min(255, Math.max(0, tone[0] + jitter));
+    const g = Math.min(255, Math.max(0, tone[1] + jitter));
+    const b = Math.min(255, Math.max(0, tone[2] + jitter));
+    const seam = 1.1;
+    ctxC.fillStyle = `rgb(${r},${g},${b})`;
+    ctxC.fillRect(px + seam, py + seam, pw - seam * 2, ph - seam * 2);
+
+    ctxC.save();
+    ctxC.beginPath(); ctxC.rect(px + seam, py + seam, pw - seam * 2, ph - seam * 2); ctxC.clip();
+    for (let i = 0; i < 10; i++) {
+      const t = (i + 0.5) / 10;
+      const alpha = 0.045 + ((seed + i * 7) % 8) * 0.008;
+      ctxC.strokeStyle = i % 3 === 0 ? `rgba(250,240,220,${alpha})` : `rgba(116,86,52,${alpha})`;
+      ctxC.lineWidth = 1.0 + (i % 2) * 0.6;
+      ctxC.beginPath();
+      if (isVert) {
+        const gx = px + t * pw;
+        ctxC.moveTo(gx, py); ctxC.bezierCurveTo(gx + 2.2, py + ph * 0.35, gx - 2.2, py + ph * 0.7, gx, py + ph);
+      } else {
+        const gy = py + t * ph;
+        ctxC.moveTo(px, gy); ctxC.bezierCurveTo(px + pw * 0.35, gy + 2.2, px + pw * 0.7, gy - 2.2, px + pw, gy);
+      }
+      ctxC.stroke();
+    }
+    ctxC.restore();
+
+    const bv = 198 + (seed % 22);
+    ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
+    ctxB.fillRect(px + seam, py + seam, pw - seam * 2, ph - seam * 2);
+    const rv = (isVert ? 152 : 172) + (seed % 24);
+    ctxR.fillStyle = `rgb(${rv},${rv},${rv})`;
+    ctxR.fillRect(px + seam, py + seam, pw - seam * 2, ph - seam * 2);
+  };
+
+  const cells = size / W;
+  for (let row = -K; row < cells + K; row++) {
+    for (let col = -K; col < cells + K; col++) {
+      const phase = ((col - row) % (2 * K) + 2 * K) % (2 * K);
+      if (phase === 0) {
+        const s = hash2(((col % (2 * K)) + 2 * K) % (2 * K) + Math.floor(col / (2 * K)) * 17, row);
+        drawPlank(col * W, row * W, K * W, W, false, s);
+      } else if (phase === 2 * K - 1) {
+        const s = hash2(col, ((row % (2 * K)) + 2 * K) % (2 * K) + Math.floor(row / (2 * K)) * 19);
+        drawPlank(col * W, row * W, W, K * W, true, s);
+      }
+    }
+  }
+
+  const setup = (canvas, isColor) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.center.set(0.5, 0.5);
+    t.rotation = Math.PI / 4;
+    // Wide bold Scandinavian herringbone scaled accurately for 3.73 x 4.62 m Reception Room
+    t.repeat.set(1.15, 1.42);
+    t.anisotropy = 8;
+    if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: setup(cCol, true), bumpMap: setup(cBmp, false), roughnessMap: setup(cRgh, false) };
+}
+
+function createTilePBR(baseHex, groutHex, cols = 6, rows = 6, terrazzo = false) {
+  const size = 512;
+  const cCol = document.createElement('canvas'), cBmp = document.createElement('canvas');
+  cCol.width = cBmp.width = size; cCol.height = cBmp.height = size;
+  const ctxC = cCol.getContext('2d'), ctxB = cBmp.getContext('2d');
+  ctxC.fillStyle = groutHex; ctxC.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#404040'; ctxB.fillRect(0, 0, size, size);
+  const cw = size / cols, ch = size / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      ctxC.fillStyle = baseHex;
+      ctxC.fillRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
+      ctxB.fillStyle = '#d8d8d8';
+      ctxB.fillRect(c * cw + 2, r * ch + 2, cw - 4, ch - 4);
+    }
+  }
+  if (terrazzo) {
+    const chips = ['#8b8378', '#c6bcae', '#59635d', '#dfd8cc', '#a98d73'];
+    for (let i = 0; i < 650; i++) {
+      ctxC.fillStyle = chips[i % chips.length];
+      ctxC.beginPath();
+      ctxC.arc(Math.random() * size, Math.random() * size, 1.5 + Math.random() * 3.5, 0, Math.PI * 2);
+      ctxC.fill();
+    }
+  }
+  const map = new THREE.CanvasTexture(cCol);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const bumpMap = new THREE.CanvasTexture(cBmp);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  return { map, bumpMap };
+}
+
+function createPlasterPBR() {
+  const cCol = document.createElement('canvas'), cBmp = document.createElement('canvas');
+  cCol.width = cBmp.width = 512; cCol.height = cBmp.height = 512;
+  const ctxC = cCol.getContext('2d'), ctxB = cBmp.getContext('2d');
+  const wg = ctxC.createLinearGradient(0, 0, 0, 512);
+  wg.addColorStop(0, '#d8d4cb'); wg.addColorStop(0.09, '#e7e4dc');
+  wg.addColorStop(0.86, '#e4e0d7'); wg.addColorStop(1, '#d3cec4');
+  ctxC.fillStyle = wg; ctxC.fillRect(0, 0, 512, 512);
+  ctxB.fillStyle = '#808080'; ctxB.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 60; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, r = 35 + Math.random() * 75;
+    const g = ctxC.createRadialGradient(x, y, 4, x, y, r);
+    g.addColorStop(0, Math.random() > 0.5 ? 'rgba(255,252,246,0.045)' : 'rgba(130,122,110,0.038)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctxC.fillStyle = g; ctxC.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 8000; i++) {
+    const v = 114 + Math.floor(Math.random() * 28);
+    ctxB.fillStyle = `rgb(${v},${v},${v})`;
+    ctxB.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+  }
+  const map = new THREE.CanvasTexture(cCol); map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cBmp); bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping; bumpMap.repeat.set(2, 2);
+  return { map, bumpMap };
+}
+
+function createNewLifeFabricPBR(colorKey) {
+  if (sofaTextureCache[colorKey]) return sofaTextureCache[colorKey];
+  const cfg = SOFA_COLORS[colorKey] || SOFA_COLORS.sun_yellow;
+  const size = 512;
+  const cCol = document.createElement('canvas'), cBmp = document.createElement('canvas');
+  cCol.width = cBmp.width = size; cCol.height = cBmp.height = size;
+  const ctxC = cCol.getContext('2d'), ctxB = cBmp.getContext('2d');
+
+  if (cfg.isLeather) {
+    const cRgh = document.createElement('canvas'); cRgh.width = cRgh.height = size;
+    const ctxR = cRgh.getContext('2d');
+    ctxC.fillStyle = cfg.base; ctxC.fillRect(0, 0, size, size);
+    ctxB.fillStyle = '#6e6e6e'; ctxB.fillRect(0, 0, size, size);
+    ctxR.fillStyle = '#747474'; ctxR.fillRect(0, 0, size, size);
+    let seed = 1337;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    for (let i = 0; i < 40; i++) {
+      const x = rand() * size, y = rand() * size, r = 40 + rand() * 85;
+      const g = ctxC.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, i % 2 === 0 ? 'rgba(52,56,62,0.10)' : 'rgba(6,7,9,0.14)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctxC.fillStyle = g; ctxC.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 4000; i++) {
+      const x = rand() * size, y = rand() * size, rx = 2.0 + rand() * 3.0, ry = 1.6 + rand() * 2.6, rot = rand() * Math.PI;
+      ctxB.fillStyle = 'rgba(38,38,38,0.65)'; ctxB.beginPath(); ctxB.ellipse(x, y, rx + 0.9, ry + 0.9, rot, 0, Math.PI * 2); ctxB.fill();
+      const bv = 148 + Math.floor(rand() * 58);
+      ctxB.fillStyle = `rgb(${bv},${bv},${bv})`; ctxB.beginPath(); ctxB.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctxB.fill();
+      const rv = 76 + Math.floor(rand() * 44);
+      ctxR.fillStyle = `rgb(${rv},${rv},${rv})`; ctxR.beginPath(); ctxR.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctxR.fill();
+      ctxC.fillStyle = rand() > 0.45 ? 'rgba(46,50,56,0.18)' : 'rgba(10,11,13,0.22)';
+      ctxC.beginPath(); ctxC.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctxC.fill();
+    }
+    const map = new THREE.CanvasTexture(cCol); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(5, 3); map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(cBmp); bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping; bumpMap.repeat.set(5, 3);
+    const roughnessMap = new THREE.CanvasTexture(cRgh); roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping; roughnessMap.repeat.set(5, 3);
+    return (sofaTextureCache[colorKey] = { map, bumpMap, roughnessMap });
+  }
+
+  ctxC.fillStyle = cfg.base; ctxC.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#808080'; ctxB.fillRect(0, 0, size, size);
+  const step = 4;
+  for (let y = 0; y < size; y += step) {
+    for (let x = 0; x < size; x += step) {
+      const parity = ((x / step) + (y / step)) % 2 === 0;
+      const rnd = ((x * 73 + y * 139) % 17) / 17;
+      ctxC.fillStyle = parity ? cfg.hi : cfg.lo;
+      ctxC.globalAlpha = 0.16 + rnd * 0.16;
+      ctxC.fillRect(x, y, step - 1, step - 1);
+      const bv = parity ? 158 + Math.floor(rnd * 32) : 88 + Math.floor(rnd * 28);
+      ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
+      ctxB.fillRect(x, y, step - 1, step - 1);
+    }
+  }
+  ctxC.globalAlpha = 1.0;
+  for (let i = 0; i < 6000; i++) {
+    const x = Math.random() * size, y = Math.random() * size, horiz = Math.random() > 0.5;
+    ctxC.fillStyle = Math.random() > 0.5 ? cfg.hi : cfg.lo;
+    ctxC.globalAlpha = 0.22;
+    ctxC.fillRect(x, y, horiz ? 6 : 1.5, horiz ? 1.5 : 6);
+  }
+  ctxC.globalAlpha = 1.0;
+  const map = new THREE.CanvasTexture(cCol); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(7, 4); map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cBmp); bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping; bumpMap.repeat.set(7, 4);
+  return (sofaTextureCache[colorKey] = { map, bumpMap });
+}
+
+function createWoodPBR(key, repeatX = 2, repeatY = 2) {
+  const cacheId = `${key}_${repeatX}_${repeatY}`;
+  if (sofaWoodTexCache[cacheId]) return sofaWoodTexCache[cacheId];
+  const cfg = SOFA_LEGS[key] || { base: '#c49f6e', grain: '#9b7546', hi: '#d9b98c' };
+  const cCol = document.createElement('canvas'), cBmp = document.createElement('canvas');
+  cCol.width = cBmp.width = 512; cCol.height = cBmp.height = 512;
+  const ctxC = cCol.getContext('2d'), ctxB = cBmp.getContext('2d');
+  ctxC.fillStyle = cfg.base; ctxC.fillRect(0, 0, 512, 512);
+  ctxB.fillStyle = '#828282'; ctxB.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 160; i++) {
+    const y = (i / 160) * 512;
+    ctxC.strokeStyle = i % 3 === 0 ? cfg.hi : cfg.grain;
+    ctxC.globalAlpha = 0.14 + (i % 5) * 0.04;
+    ctxC.lineWidth = 1.5 + (i % 4);
+    ctxC.beginPath(); ctxC.moveTo(0, y);
+    ctxC.bezierCurveTo(170, y + Math.sin(i) * 10, 340, y - Math.cos(i) * 10, 512, y);
+    ctxC.stroke();
+    const bv = 100 + (i % 3) * 28;
+    ctxB.strokeStyle = `rgb(${bv},${bv},${bv})`; ctxB.lineWidth = 1.5;
+    ctxB.beginPath(); ctxB.moveTo(0, y); ctxB.lineTo(512, y); ctxB.stroke();
+  }
+  ctxC.globalAlpha = 1.0;
+  const map = new THREE.CanvasTexture(cCol); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(repeatX, repeatY); map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cBmp); bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping; bumpMap.repeat.set(repeatX, repeatY);
+  return (sofaWoodTexCache[cacheId] = { map, bumpMap });
+}
+
+function createBrushedSteelPBR() {
+  const cCol = document.createElement('canvas'), cRgh = document.createElement('canvas');
+  cCol.width = cRgh.width = 512; cCol.height = cRgh.height = 512;
+  const ctxC = cCol.getContext('2d'), ctxR = cRgh.getContext('2d');
+  const grad = ctxC.createLinearGradient(0, 0, 512, 512);
+  grad.addColorStop(0, '#eef1f5'); grad.addColorStop(0.5, '#e2e6ec'); grad.addColorStop(1, '#ebeff4');
+  ctxC.fillStyle = grad; ctxC.fillRect(0, 0, 512, 512);
+  ctxR.fillStyle = '#484848'; ctxR.fillRect(0, 0, 512, 512);
+  for (let y = 0; y < 512; y += 2) {
+    ctxC.fillStyle = (y * 17) % 5 > 1 ? 'rgba(255,255,255,0.20)' : 'rgba(155,165,178,0.12)';
+    ctxC.fillRect(0, y, 512, 1);
+    const rv = 48 + ((y * 29) % 38);
+    ctxR.fillStyle = `rgb(${rv},${rv},${rv})`; ctxR.fillRect(0, y, 512, 1);
+  }
+  const map = new THREE.CanvasTexture(cCol); map.colorSpace = THREE.SRGBColorSpace;
+  return { map, roughnessMap: new THREE.CanvasTexture(cRgh) };
+}
+
+function createWashiPaperTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f5efe2'; ctx.fillRect(0, 0, 512, 512);
+  for (let y = 16; y < 512; y += 22) {
+    ctx.strokeStyle = 'rgba(138,120,96,0.34)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+  }
+  for (let i = 0; i < 650; i++) {
+    ctx.strokeStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(180,162,135,0.14)';
+    ctx.lineWidth = 0.8;
+    const x = Math.random() * 512, y = Math.random() * 512;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (Math.random() - 0.5) * 28, y + (Math.random() - 0.5) * 14); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createRugPBR(style) {
+  const w = 1024, h = 768;
+  const cCol = document.createElement('canvas'), cBmp = document.createElement('canvas');
+  cCol.width = cBmp.width = w; cCol.height = cBmp.height = h;
+  const ctxC = cCol.getContext('2d'), ctxB = cBmp.getContext('2d');
+  ctxB.fillStyle = '#787878'; ctxB.fillRect(0, 0, w, h);
+
+  if (style === 'tatami') {
+    ctxC.fillStyle = '#cbb796'; ctxC.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 6) {
+      ctxC.fillStyle = (y / 6) % 2 === 0 ? 'rgba(135,108,72,0.16)' : 'rgba(245,232,206,0.14)';
+      ctxC.fillRect(0, y, w, 3);
+      ctxB.fillStyle = (y / 6) % 2 === 0 ? '#a8a8a8' : '#5c5c5c'; ctxB.fillRect(0, y, w, 3);
+    }
+    const bW = 46;
+    ctxC.strokeStyle = '#3e473c'; ctxC.lineWidth = bW * 2; ctxC.strokeRect(0, 0, w, h);
+    ctxC.strokeStyle = 'rgba(235,228,214,0.35)'; ctxC.lineWidth = 3; ctxC.strokeRect(bW + 4, bW + 4, w - (bW + 4) * 2, h - (bW + 4) * 2);
+  } else if (style === 'berber') {
+    ctxC.fillStyle = '#e5dcd0'; ctxC.fillRect(0, 0, w, h);
+    ctxC.strokeStyle = 'rgba(116,76,56,0.62)'; ctxC.lineWidth = 10;
+    const dx = 160, dy = 148;
+    for (let row = -1; row <= 6; row++) {
+      for (let col = -1; col <= 7; col++) {
+        const cx = col * dx + (row % 2 ? dx / 2 : 0), cy = row * dy;
+        ctxC.beginPath(); ctxC.moveTo(cx, cy - dy / 2); ctxC.lineTo(cx + dx / 2, cy); ctxC.lineTo(cx, cy + dy / 2); ctxC.lineTo(cx - dx / 2, cy); ctxC.closePath(); ctxC.stroke();
+        ctxC.fillStyle = (row + col) % 2 === 0 ? 'rgba(176,98,68,0.52)' : 'rgba(72,86,62,0.46)';
+        ctxC.beginPath(); ctxC.moveTo(cx, cy - 16); ctxC.lineTo(cx + 16, cy); ctxC.lineTo(cx, cy + 16); ctxC.lineTo(cx - 16, cy); ctxC.closePath(); ctxC.fill();
+      }
+    }
+    ctxC.strokeStyle = 'rgba(65,58,52,0.55)'; ctxC.lineWidth = 14; ctxC.strokeRect(24, 24, w - 48, h - 48);
+  } else if (style === 'persian') {
+    ctxC.fillStyle = '#ddd2c2'; ctxC.fillRect(0, 0, w, h);
+    ctxC.fillStyle = '#475b6d'; ctxC.fillRect(28, 28, w - 56, h - 56);
+    ctxC.fillStyle = '#b66952'; ctxC.fillRect(88, 88, w - 176, h - 176);
+    ctxC.fillStyle = '#dfd4c4'; ctxC.fillRect(118, 118, w - 236, h - 236);
+    ctxC.save(); ctxC.translate(w / 2, h / 2);
+    ctxC.fillStyle = 'rgba(71,91,109,0.78)';
+    ctxC.beginPath(); ctxC.moveTo(0, -165); ctxC.quadraticCurveTo(130, -85, 225, 0); ctxC.quadraticCurveTo(130, 85, 0, 165); ctxC.quadraticCurveTo(-130, 85, -225, 0); ctxC.quadraticCurveTo(-130, -85, 0, -165); ctxC.closePath(); ctxC.fill();
+    ctxC.fillStyle = 'rgba(182,105,82,0.82)';
+    ctxC.beginPath(); ctxC.moveTo(0, -98); ctxC.lineTo(132, 0); ctxC.lineTo(0, 98); ctxC.lineTo(-132, 0); ctxC.closePath(); ctxC.fill();
+    ctxC.fillStyle = '#e4dacb'; ctxC.beginPath(); ctxC.arc(0, 0, 42, 0, Math.PI * 2); ctxC.fill();
+    ctxC.restore();
+  } else {
+    ctxC.fillStyle = '#ddd4c5'; ctxC.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 8) {
+      ctxC.fillStyle = (y / 8) % 2 === 0 ? 'rgba(255,250,240,0.16)' : 'rgba(138,124,104,0.11)';
+      ctxC.fillRect(0, y, w, 4);
+      ctxB.fillStyle = (y / 8) % 2 === 0 ? '#a8a8a8' : '#5e5e5e'; ctxB.fillRect(0, y, w, 4);
+    }
+    ctxC.strokeStyle = 'rgba(148,134,114,0.36)'; ctxC.lineWidth = 22; ctxC.strokeRect(44, 44, w - 88, h - 88);
+    ctxC.strokeStyle = 'rgba(250,245,236,0.42)'; ctxC.lineWidth = 4; ctxC.strokeRect(58, 58, w - 116, h - 116);
+  }
+  for (let i = 0; i < 12000; i++) {
+    const x = Math.random() * w, y = Math.random() * h;
+    ctxC.fillStyle = Math.random() > 0.5 ? 'rgba(255,252,246,0.08)' : 'rgba(60,50,38,0.08)';
+    ctxC.fillRect(x, y, 4, 2);
+    const bv = Math.floor(80 + Math.random() * 110);
+    ctxB.fillStyle = `rgb(${bv},${bv},${bv})`; ctxB.fillRect(x, y, 3, 2);
+  }
+  const map = new THREE.CanvasTexture(cCol); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  return { map, bumpMap: new THREE.CanvasTexture(cBmp) };
+}
+
+function createContactShadow(w, d, opacity = 0.26) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 26, 128, 128, 124);
+  g.addColorStop(0, `rgba(22,16,10,${opacity})`);
+  g.addColorStop(0.65, `rgba(22,16,10,${opacity * 0.48})`);
+  g.addColorStop(1, 'rgba(22,16,10,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+  const mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+  mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.002; mesh.userData.ignoreRaycast = true;
+  return mesh;
+}
+
+function addNightGlowSprite(parent, x, y, z, scale) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,224,160,0.72)'); g.addColorStop(0.35, 'rgba(255,178,86,0.26)'); g.addColorStop(1, 'rgba(255,140,40,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  sprite.position.set(x, y, z); sprite.scale.set(scale, scale, 1); sprite.userData.ignoreRaycast = true;
+  parent.add(sprite); nightGlowSprites.push(sprite);
+  return sprite;
+}
+
+// ============================================================
+// 3. ARCHITECTURAL SKIRTING & PLASTERING PROFILES (RECEPTION)
+// ============================================================
+function disposeGroupChildren(group) {
+  if (!group) return;
+  while (group.children.length > 0) {
+    const child = group.children[0];
+    group.remove(child);
+    child.traverse(node => { if (node.geometry) node.geometry.dispose(); });
+  }
+}
+
+function createSkirtingProfile(style) {
+  const s = new THREE.Shape();
+  if (style === 'chamfered') {
+    s.moveTo(0, 0); s.lineTo(0.019, 0); s.lineTo(0.019, 0.102); s.lineTo(0.016, 0.105);
+    s.lineTo(0.019, 0.109); s.lineTo(0.019, 0.118); s.lineTo(0.004, 0.135); s.lineTo(0, 0.135); s.closePath();
+  } else if (style === 'shadowgap') {
+    s.moveTo(0, 0); s.lineTo(0.014, 0); s.lineTo(0.014, 0.092); s.lineTo(0.002, 0.092);
+    s.lineTo(0.002, 0.105); s.lineTo(0, 0.105); s.closePath();
+  } else {
+    s.moveTo(0, 0); s.lineTo(0.023, 0); s.lineTo(0.023, 0.098); s.lineTo(0.020, 0.101); s.lineTo(0.023, 0.106);
+    s.bezierCurveTo(0.024, 0.118, 0.015, 0.123, 0.014, 0.132);
+    s.bezierCurveTo(0.014, 0.142, 0.008, 0.152, 0.002, 0.155); s.lineTo(0, 0.155); s.closePath();
+  }
+  return s;
+}
+
+function addWallMoldingSegment(parent, shape, length, mat, x, y, z, rotY) {
+  if (length <= 0.02) return;
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, curveSegments: 10 });
+  geo.translate(0, 0, -length / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z); mesh.rotation.y = rotY;
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  parent.add(mesh);
+}
+
+function rebuildSkirting(style) {
+  currentSkirtingStyle = style;
+  if (!skirtingGroup || !roomTrimMat) return;
+  disposeGroupChildren(skirtingGroup);
+  const shape = createSkirtingProfile(style);
+  const recD = Z_REC_SOUTH - Z_REAR; // 4.62 m
+  const sideStripW = (HOUSE_W - PATIO_DOOR_W) / 2;
+  const southLeftLen = REC_DOOR_L - (-HALF_W) - 0.04;
+  const southRightStart = REC_DOOR_R + 0.05;
+  const southRightLen = HALF_W - southRightStart;
+
+  addWallMoldingSegment(skirtingGroup, shape, recD, roomTrimMat, -HALF_W, 0, 0, 0);
+  addWallMoldingSegment(skirtingGroup, shape, recD, roomTrimMat,  HALF_W, 0, 0, Math.PI);
+  addWallMoldingSegment(skirtingGroup, shape, sideStripW - 0.03, roomTrimMat, -HALF_W + (sideStripW - 0.03) / 2, 0, Z_REAR, -Math.PI / 2);
+  addWallMoldingSegment(skirtingGroup, shape, sideStripW - 0.03, roomTrimMat,  HALF_W - (sideStripW - 0.03) / 2, 0, Z_REAR, -Math.PI / 2);
+  addWallMoldingSegment(skirtingGroup, shape, southLeftLen, roomTrimMat, -HALF_W + southLeftLen / 2, 0, Z_REC_SOUTH, Math.PI / 2);
+  addWallMoldingSegment(skirtingGroup, shape, southRightLen, roomTrimMat, southRightStart + southRightLen / 2, 0, Z_REC_SOUTH, Math.PI / 2);
+
+  if (style === 'shadowgap') {
+    const gm = new THREE.MeshStandardMaterial({ color: 0x35322d, roughness: 0.95 });
+    const addG = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), gm); m.position.set(x, y, z); skirtingGroup.add(m); };
+    addG(0.004, 0.013, recD, -HALF_W + 0.002, 0.0985, 0);
+    addG(0.004, 0.013, recD,  HALF_W - 0.002, 0.0985, 0);
+    addG(southRightLen, 0.013, 0.004, southRightStart + southRightLen / 2, 0.0985, Z_REC_SOUTH - 0.002);
+  }
+  document.querySelectorAll('.skirting-style-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.skirting === style));
+}
+
+function createCorniceProfile(style) {
+  const s = new THREE.Shape();
+  if (style === 'minimal') {
+    s.moveTo(0, 0); s.lineTo(0.052, 0); s.lineTo(0.052, -0.010); s.quadraticCurveTo(0.012, -0.012, 0.010, -0.044); s.lineTo(0, -0.054); s.closePath();
+  } else if (style === 'artdeco') {
+    s.moveTo(0, 0); s.lineTo(0.096, 0); s.lineTo(0.096, -0.022); s.lineTo(0.064, -0.022); s.lineTo(0.064, -0.052);
+    s.lineTo(0.032, -0.052); s.lineTo(0.032, -0.082); s.lineTo(0.012, -0.096); s.lineTo(0, -0.096); s.closePath();
+  } else if (style === 'georgian') {
+    s.moveTo(0, 0); s.lineTo(0.092, 0); s.lineTo(0.092, -0.016); s.lineTo(0.074, -0.016); s.lineTo(0.074, -0.026);
+    s.bezierCurveTo(0.042, -0.028, 0.024, -0.055, 0.022, -0.084); s.lineTo(0.014, -0.084); s.lineTo(0.014, -0.104); s.lineTo(0, -0.104); s.closePath();
+  } else {
+    s.moveTo(0, 0); s.lineTo(0.112, 0); s.lineTo(0.112, -0.014); s.lineTo(0.092, -0.018);
+    s.bezierCurveTo(0.078, -0.034, 0.056, -0.026, 0.048, -0.048);
+    s.bezierCurveTo(0.038, -0.074, 0.022, -0.072, 0.018, -0.096); s.lineTo(0.009, -0.102); s.lineTo(0.009, -0.120); s.lineTo(0, -0.120); s.closePath();
+  }
+  return s;
+}
+
+function createPlasterCeilingRose(style) {
+  const rose = new THREE.Group();
+  const mat = roomPlasterMat || new THREE.MeshStandardMaterial({ color: 0xebe8e1, roughness: 0.88 });
+  const pts = style === 'minimal'
+    ? [new THREE.Vector2(0, -0.018), new THREE.Vector2(0.07, -0.018), new THREE.Vector2(0.085, -0.012), new THREE.Vector2(0.165, -0.012), new THREE.Vector2(0.185, -0.004), new THREE.Vector2(0.20, 0)]
+    : style === 'artdeco'
+    ? [new THREE.Vector2(0, -0.036), new THREE.Vector2(0.072, -0.036), new THREE.Vector2(0.076, -0.028), new THREE.Vector2(0.132, -0.028), new THREE.Vector2(0.136, -0.020), new THREE.Vector2(0.195, -0.020), new THREE.Vector2(0.200, -0.011), new THREE.Vector2(0.258, -0.011), new THREE.Vector2(0.268, 0)]
+    : style === 'georgian'
+    ? [new THREE.Vector2(0, -0.034), new THREE.Vector2(0.068, -0.034), new THREE.Vector2(0.084, -0.020), new THREE.Vector2(0.102, -0.028), new THREE.Vector2(0.118, -0.016), new THREE.Vector2(0.175, -0.015), new THREE.Vector2(0.195, -0.027), new THREE.Vector2(0.214, -0.025), new THREE.Vector2(0.236, -0.012), new THREE.Vector2(0.275, -0.010), new THREE.Vector2(0.295, 0)]
+    : [new THREE.Vector2(0, -0.040), new THREE.Vector2(0.072, -0.038), new THREE.Vector2(0.094, -0.024), new THREE.Vector2(0.118, -0.031), new THREE.Vector2(0.155, -0.019), new THREE.Vector2(0.205, -0.022), new THREE.Vector2(0.236, -0.034), new THREE.Vector2(0.256, -0.030), new THREE.Vector2(0.278, -0.014), new THREE.Vector2(0.312, -0.008), new THREE.Vector2(0.330, 0)];
+  rose.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 48), mat));
+  if (style === 'floral') {
+    const petalGeo = new THREE.SphereGeometry(0.028, 10, 8); petalGeo.scale(0.68, 0.36, 2.25);
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const p = new THREE.Mesh(petalGeo, mat); p.position.set(Math.cos(ang) * 0.165, -0.024, Math.sin(ang) * 0.165); p.rotation.y = -ang + Math.PI / 2; rose.add(p);
+    }
+    const beadGeo = new THREE.SphereGeometry(0.009, 8, 6);
+    for (let i = 0; i < 32; i++) {
+      const ang = (i / 32) * Math.PI * 2;
+      const b = new THREE.Mesh(beadGeo, mat); b.position.set(Math.cos(ang) * 0.244, -0.033, Math.sin(ang) * 0.244); rose.add(b);
+    }
+  } else if (style === 'georgian') {
+    const reedGeo = new THREE.CylinderGeometry(0.007, 0.005, 0.062, 8); reedGeo.rotateX(Math.PI / 2);
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      const r = new THREE.Mesh(reedGeo, mat); r.position.set(Math.cos(ang) * 0.148, -0.018, Math.sin(ang) * 0.148); r.rotation.y = -ang + Math.PI / 2; rose.add(r);
+    }
+  } else if (style === 'artdeco') {
+    const rayGeo = new THREE.BoxGeometry(0.010, 0.009, 0.056);
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const r = new THREE.Mesh(rayGeo, mat); r.position.set(Math.cos(ang) * 0.164, -0.023, Math.sin(ang) * 0.164); r.rotation.y = -ang + Math.PI / 2; rose.add(r);
+    }
+  }
+  return rose;
+}
+
+function rebuildPlasterStyle(style) {
+  currentPlasterStyle = style;
+  if (corniceGroup && roomPlasterMat) {
+    disposeGroupChildren(corniceGroup);
+    const cShape = createCorniceProfile(style);
+    const recD = Z_REC_SOUTH - Z_REAR;
+    addWallMoldingSegment(corniceGroup, cShape, recD, roomPlasterMat, -HALF_W, GF_H, 0, 0);
+    addWallMoldingSegment(corniceGroup, cShape, recD, roomPlasterMat,  HALF_W, GF_H, 0, Math.PI);
+    addWallMoldingSegment(corniceGroup, cShape, HOUSE_W, roomPlasterMat, 0, GF_H, Z_REAR, -Math.PI / 2);
+    addWallMoldingSegment(corniceGroup, cShape, HOUSE_W, roomPlasterMat, 0, GF_H, Z_REC_SOUTH, Math.PI / 2);
+  }
+  pendantRoseHolders.forEach(holder => {
+    disposeGroupChildren(holder);
+    holder.add(createPlasterCeilingRose(style));
+  });
+  document.querySelectorAll('.plaster-style-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.plaster === style));
+}
+
+// ============================================================
+// 4. PRECISION ROOM-AWARE MOVABLE REGISTRY & TIGHT FOOTPRINT OUTLINE
+// ============================================================
+function createFootprintOutline(colorHex, opacity) {
+  const g = new THREE.Group();
+  const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity, depthTest: false });
+  const pts = [
+    new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3( 0.5, 0, -0.5),
+    new THREE.Vector3( 0.5, 0,  0.5), new THREE.Vector3(-0.5, 0,  0.5),
+    new THREE.Vector3(-0.5, 0, -0.5)
+  ];
+  const rect = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
+  rect.name = 'rect'; rect.renderOrder = 999; g.add(rect);
+
+  const chev = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-0.08, 0, 0.52), new THREE.Vector3(0.0, 0, 0.58), new THREE.Vector3(0.08, 0, 0.52)
+  ]), mat);
+  chev.name = 'chev'; chev.renderOrder = 999; g.add(chev);
+
+  const fill = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: opacity * 0.14, depthWrite: false, side: THREE.DoubleSide })
+  );
+  fill.rotation.x = -Math.PI / 2; fill.name = 'fill'; fill.userData.ignoreRaycast = true; g.add(fill);
+  g.visible = false;
+  return g;
+}
+
+function updateOutlineForItem(outline, entry) {
+  if (!outline || !entry) { if (outline) outline.visible = false; return; }
+  outline.visible = true;
+  const w = entry.halfW * 2 + 0.04, d = entry.halfD * 2 + 0.04;
+  const rect = outline.getObjectByName('rect');
+  const chev = outline.getObjectByName('chev');
+  const fill = outline.getObjectByName('fill');
+
+  if (entry.isWall) {
+    outline.rotation.set(0, entry.group.rotation.y, 0);
+    outline.position.set(
+      entry.group.position.x + Math.sin(entry.group.rotation.y) * 0.035,
+      entry.fixedY,
+      entry.group.position.z + Math.cos(entry.group.rotation.y) * 0.035
+    );
+    rect.rotation.x = Math.PI / 2; rect.scale.set(w, 1, entry.artHeight || 0.85);
+    fill.rotation.x = 0; fill.scale.set(w, entry.artHeight || 0.85, 1);
+    chev.visible = false;
+  } else {
+    rect.rotation.x = 0; fill.rotation.x = -Math.PI / 2;
+    chev.visible = !entry.isCeiling && !entry.id.includes('rug') && !entry.id.startsWith('plant');
+    const baseFloorY = entry.floor === 'first' ? FF_Y : 0;
+    const y = entry.isCeiling ? (baseFloorY + (entry.floor === 'first' ? FF_H : GF_H) - 0.015) : (entry.id.includes('rug') ? baseFloorY + 0.022 : baseFloorY + 0.012);
+    outline.position.set(entry.group.position.x, y, entry.group.position.z);
+    outline.rotation.set(0, entry.group.rotation.y, 0);
+    rect.scale.set(w, 1, d); fill.scale.set(w, d, 1); chev.scale.set(Math.min(1.4, w), 1, d);
+  }
+}
+
+function registerMovable(id, label, group, halfW, halfD, opts = {}) {
+  const floor = opts.floor || 'ground';
+  const parentGrp = floor === 'first' ? firstFurnGroup : groundFurnGroup;
+  group.userData.movableId = id;
+  parentGrp.add(group);
+
+  const baseFloorY = floor === 'first' ? FF_Y : 0;
+  const entry = {
+    id, label, group, halfW, halfD, floor,
+    bounds: opts.bounds || BOUNDS_RECEPTION,
+    isCeiling: !!opts.isCeiling,
+    isWall: !!opts.isWall,
+    artHeight: opts.artHeight || 0.85,
+    fixedY: opts.fixedY !== undefined ? opts.fixedY : baseFloorY,
+    dragPlaneY: opts.dragPlaneY !== undefined ? opts.dragPlaneY : (baseFloorY + 0.35),
+    priority: id.includes('rug') ? 0 : (opts.isCeiling ? 1 : 2)
+  };
+  furnitureMap[id] = entry;
+  group.traverse(child => {
+    if (child.isMesh && !child.userData.ignoreRaycast) {
+      child.userData.movableId = id;
+      movableMeshes.push(child);
+    }
+  });
+  return entry;
+}
+
+function clampItemPosition(entry, x, z, rotY) {
+  const b = entry.bounds;
+  const margin = 0.025;
+  if (entry.isWall) {
+    const dL = Math.abs(x - b.minX), dR = Math.abs(x - b.maxX), dF = Math.abs(z - b.maxZ);
+    const minD = Math.min(dL, dR, dF);
+    const hw = entry.halfW + 0.05;
+    if (minD === dL) return { x: b.minX + 0.012, z: THREE.MathUtils.clamp(z, b.minZ + hw, b.maxZ - hw), rot: Math.PI / 2 };
+    if (minD === dR) return { x: b.maxX - 0.012, z: THREE.MathUtils.clamp(z, b.minZ + hw, b.maxZ - hw), rot: -Math.PI / 2 };
+    return { x: THREE.MathUtils.clamp(x, REC_DOOR_R + hw + 0.06, b.maxX - hw), z: b.maxZ - 0.012, rot: Math.PI };
+  }
+  const c = Math.abs(Math.cos(rotY)), s = Math.abs(Math.sin(rotY));
+  const extX = entry.halfW * c + entry.halfD * s;
+  const extZ = entry.halfW * s + entry.halfD * c;
+  const cx = THREE.MathUtils.clamp(x, b.minX + extX + margin, b.maxX - extX - margin);
+  const cz = THREE.MathUtils.clamp(z, b.minZ + extZ + margin, b.maxZ - extZ - margin);
+  return { x: cx, z: cz, rot: rotY };
+}
+
+function setItemTransform(entry, x, z, rotY) {
+  const clamped = clampItemPosition(entry, x, z, rotY);
+  entry.group.position.set(clamped.x, entry.fixedY, clamped.z);
+  entry.group.rotation.y = clamped.rot;
+  if (selectedId === entry.id) {
+    updateOutlineForItem(selectionOutlineGroup, entry);
+    syncSelectionBar();
+  }
+}
+
+function selectFurniture(id) {
+  selectedId = id;
+  if (hoverOutlineGroup) hoverOutlineGroup.visible = false;
+  hoveredId = null;
+  const bar = document.getElementById('selection-bar');
+  if (!id || !furnitureMap[id]) {
+    selectionOutlineGroup.visible = false;
+    bar.classList.remove('visible');
+    return;
+  }
+  const entry = furnitureMap[id];
+  updateOutlineForItem(selectionOutlineGroup, entry);
+  syncSelectionBar();
+  bar.classList.add('visible');
+}
+
+function syncSelectionBar() {
+  if (!selectedId || !furnitureMap[selectedId]) return;
+  const entry = furnitureMap[selectedId];
+  const deg = Math.round(THREE.MathUtils.radToDeg(entry.group.rotation.y));
+  const normDeg = ((deg + 180) % 360 + 360) % 360 - 180;
+  document.getElementById('sel-name').textContent = entry.label;
+  document.getElementById('sel-coords').textContent = `X ${entry.group.position.x.toFixed(2)}m · Z ${entry.group.position.z.toFixed(2)}m · ${normDeg}°`;
+  document.getElementById('sel-rot-slider').value = String(normDeg);
+}
+
+function rotateSelectedBy(deltaDeg) {
+  if (!selectedId || !furnitureMap[selectedId]) return;
+  const entry = furnitureMap[selectedId];
+  if (entry.isWall) { showToast('Wall art aligns automatically to walls'); return; }
+  setItemTransform(entry, entry.group.position.x, entry.group.position.z, entry.group.rotation.y + THREE.MathUtils.degToRad(deltaDeg));
+}
+
+function pickMovableAt(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(movableMeshes, false);
+  const valid = [];
+  for (const h of hits) {
+    let vis = true, cur = h.object;
+    while (cur) { if (!cur.visible) { vis = false; break; } cur = cur.parent; }
+    if (!vis) continue;
+    const id = h.object.userData.movableId;
+    if (id && furnitureMap[id]) valid.push({ hit: h, entry: furnitureMap[id] });
+  }
+  if (!valid.length) return null;
+  const first = valid[0];
+  if (first.entry.id.includes('rug')) {
+    const onTop = valid.find(v => !v.entry.id.includes('rug') && Math.abs(v.hit.distance - first.hit.distance) < 0.45);
+    if (onTop) return onTop;
+  }
+  return first;
+}
+
+function setupPointerInteraction() {
+  const dom = renderer.domElement;
+  const container = document.getElementById('canvas-container');
+
+  dom.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    camAnimating = false;
+    if (dragLock) return;
+    const picked = pickMovableAt(e.clientX, e.clientY);
+    if (!picked) {
+      pointerDownInfo = { empty: true, x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+      return;
+    }
+    const { entry, hit } = picked;
+    selectFurniture(entry.id);
+    const planeY = entry.isWall ? entry.fixedY : (entry.isCeiling ? entry.dragPlaneY : Math.max(entry.fixedY + 0.02, hit.point.y));
+    dragPlane.set(new THREE.Vector3(0, 1, 0), -planeY);
+    if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+      dragOffset.set(entry.group.position.x - dragIntersect.x, 0, entry.group.position.z - dragIntersect.z);
+    } else dragOffset.set(0, 0, 0);
+
+    pointerDownInfo = { empty: false, entry, x: e.clientX, y: e.clientY, pointerId: e.pointerId, moved: false };
+    isDraggingItem = true;
+    controls.enabled = false;
+    container.classList.add('dragging');
+    try { dom.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  dom.addEventListener('pointermove', (e) => {
+    if (isDraggingItem && pointerDownInfo && pointerDownInfo.entry) {
+      if (!pointerDownInfo.moved && Math.hypot(e.clientX - pointerDownInfo.x, e.clientY - pointerDownInfo.y) < 4) return;
+      pointerDownInfo.moved = true;
+      const rect = dom.getBoundingClientRect();
+      pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      if (Math.abs(raycaster.ray.direction.y) < 0.04) return;
+      if (raycaster.ray.intersectPlane(dragPlane, dragIntersect) && Number.isFinite(dragIntersect.x)) {
+        let nx = dragIntersect.x + dragOffset.x, nz = dragIntersect.z + dragOffset.z;
+        if (snapGrid && !pointerDownInfo.entry.isWall) { nx = Math.round(nx * 10) / 10; nz = Math.round(nz * 10) / 10; }
+        setItemTransform(pointerDownInfo.entry, nx, nz, pointerDownInfo.entry.group.rotation.y);
+      }
+      return;
+    }
+    if (!dragLock && e.buttons === 0) {
+      const picked = pickMovableAt(e.clientX, e.clientY);
+      const nextHover = picked ? picked.entry.id : null;
+      if (nextHover !== hoveredId) {
+        hoveredId = nextHover;
+        if (hoveredId && hoveredId !== selectedId) updateOutlineForItem(hoverOutlineGroup, furnitureMap[hoveredId]);
+        else hoverOutlineGroup.visible = false;
+        container.classList.toggle('hover-movable', !!hoveredId);
+      }
+    }
+  });
+
+  const endDrag = (e) => {
+    if (pointerDownInfo && pointerDownInfo.empty && Math.hypot(e.clientX - pointerDownInfo.x, e.clientY - pointerDownInfo.y) < 5 && selectedId) {
+      selectFurniture(null);
+    }
+    if (isDraggingItem) {
+      isDraggingItem = false; controls.enabled = true; container.classList.remove('dragging');
+      if (pointerDownInfo && pointerDownInfo.pointerId !== undefined) {
+        try { dom.releasePointerCapture(pointerDownInfo.pointerId); } catch (_) {}
+      }
+    }
+    pointerDownInfo = null;
+  };
+  dom.addEventListener('pointerup', endDrag);
+  dom.addEventListener('pointercancel', endDrag);
+  dom.addEventListener('pointerleave', () => {
+    if (hoverOutlineGroup) hoverOutlineGroup.visible = false;
+    hoveredId = null; container.classList.remove('hover-movable');
+  });
+  window.addEventListener('blur', () => {
+    if (isDraggingItem) { isDraggingItem = false; controls.enabled = true; container.classList.remove('dragging'); pointerDownInfo = null; }
+  });
+}
+
+// ============================================================
+// 5. ARCHITECTURAL LIGHTING, GROUND FLOOR & FIRST FLOOR SHELLS
+// ============================================================
+function setupLights() {
+  hemiLight = new THREE.HemisphereLight(0xdce8f7, 0xb69a78, 0.56);
+  hemiLight.position.set(0, 7, 1);
+  scene.add(hemiLight);
+
+  ambientLight = new THREE.AmbientLight(0xf6efe6, 0.16);
+  scene.add(ambientLight);
+
+  sunLight = new THREE.DirectionalLight(0xffebd0, 1.85);
+  sunLight.position.set(-2.4, 6.2, -6.5);
+  sunLight.target.position.set(0.2, 0.5, 1.2);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048; sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 1.0; sunLight.shadow.camera.far = 20.0;
+  sunLight.shadow.camera.left = -5.5; sunLight.shadow.camera.right = 5.5;
+  sunLight.shadow.camera.top = 6.5; sunLight.shadow.camera.bottom = -6.5;
+  sunLight.shadow.bias = -0.00035; sunLight.shadow.normalBias = 0.022; sunLight.shadow.radius = 3.0;
+  scene.add(sunLight); scene.add(sunLight.target);
+
+  windowFillLight = new THREE.SpotLight(0xdce8f7, 1.5, 12.0, 1.2, 0.92, 1.2);
+  windowFillLight.position.set(0, 1.9, Z_REAR - 0.35);
+  windowFillLight.target.position.set(0, 0.35, 1.2);
+  scene.add(windowFillLight); scene.add(windowFillLight.target);
+
+  warmBounceLight = new THREE.PointLight(0xffe2be, 0.42, 9.0, 1.5);
+  warmBounceLight.position.set(0, 0.7, 0.0);
+  scene.add(warmBounceLight);
+}
+
+// Helper to add architectural wall box segments cleanly
+function addWallBox(parent, w, h, d, x, y, z, mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+function place(mesh, x, y, z) { mesh.position.set(x, y, z); return mesh; }
+
+function addWindowUnit(parent, w, h, x, y, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z); g.rotation.y = rotY;
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0xf0eee9, roughness: 0.38 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xeef6fa, transparent: true, opacity: 0.18, roughness: 0.06, envMapIntensity: 1.4, depthWrite: false });
+  const t = 0.055, dep = 0.11;
+  g.add(place(new THREE.Mesh(new THREE.BoxGeometry(w, t, dep), frameMat), 0, h / 2 - t / 2, 0));
+  g.add(place(new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.036, dep + 0.06), frameMat), 0, -h / 2 + 0.018, 0.02));
+  g.add(place(new THREE.Mesh(new THREE.BoxGeometry(t, h, dep), frameMat), -w / 2 + t / 2, 0, 0));
+  g.add(place(new THREE.Mesh(new THREE.BoxGeometry(t, h, dep), frameMat),  w / 2 - t / 2, 0, 0));
+  g.add(place(new THREE.Mesh(new THREE.BoxGeometry(0.036, h - t * 2, dep * 0.6), frameMat), 0, 0, 0));
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(w - t * 2, h - t * 2), glassMat);
+  g.add(pane);
+  parent.add(g);
+}
+
+function addInteriorDoor(parent, w, h, hingeX, baseY, hingeZ, openAngle, dirX = 1) {
+  const pivot = new THREE.Group();
+  pivot.position.set(hingeX, baseY, hingeZ);
+  pivot.rotation.y = openAngle;
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.38 });
+  const panelRecess = new THREE.MeshStandardMaterial({ color: 0xe5e2da, roughness: 0.45 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc9a861, metalness: 0.85, roughness: 0.28 });
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), doorMat);
+  leaf.position.set(dirX * w / 2, h / 2, 0); leaf.castShadow = true; leaf.receiveShadow = true;
+  pivot.add(leaf);
+  // Subtle recessed modern shaker panels
+  [0.52, 1.42].forEach(py => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(w - 0.18, 0.66, 0.044), panelRecess);
+    p.position.set(dirX * w / 2, py, 0); pivot.add(p);
+  });
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.018, 0.075), brassMat);
+  handle.position.set(dirX * (w - 0.09), 0.98, 0); pivot.add(handle);
+  parent.add(pivot);
+}
+
+function buildGroundFloorShell() {
+  const floorPBR = createHerringbonePBR();
+  sharedFloorMat = new THREE.MeshStandardMaterial({
+    map: floorPBR.map, bumpMap: floorPBR.bumpMap, bumpScale: 0.007,
+    roughnessMap: floorPBR.roughnessMap, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.55
+  });
+  const plasterPBR = createPlasterPBR();
+  sharedPlasterPBR = plasterPBR;
+  sharedWallMat = new THREE.MeshStandardMaterial({
+    map: plasterPBR.map, bumpMap: plasterPBR.bumpMap, bumpScale: 0.006, roughness: 0.91, envMapIntensity: 0.24
+  });
+  sharedCeilingMat = new THREE.MeshStandardMaterial({
+    color: 0xece9e2, bumpMap: plasterPBR.bumpMap, bumpScale: 0.01, roughness: 0.94, envMapIntensity: 0.18
+  });
+  const extWallMat = new THREE.MeshStandardMaterial({ color: 0x3f454c, roughness: 0.88 });
+  roomTrimMat = new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.35, metalness: 0.02, envMapIntensity: 0.50 });
+  roomPlasterMat = new THREE.MeshStandardMaterial({ color: 0xefece5, bumpMap: plasterPBR.bumpMap, bumpScale: 0.005, roughness: 0.87, envMapIntensity: 0.22 });
+
+  const WT = 0.14; // exterior wall thickness
+  const PT = 0.10; // interior partition thickness
+
+  // 1. RECEPTION ROOM FLOOR (3.73 x 4.62 m) + HALLWAY & PORCH OAK FLOOR
+  const recFloor = new THREE.Mesh(new THREE.PlaneGeometry(HOUSE_W, Z_REC_SOUTH - Z_REAR), sharedFloorMat);
+  recFloor.rotation.x = -Math.PI / 2; recFloor.position.set(0, 0, (Z_REAR + Z_REC_SOUTH) / 2); recFloor.receiveShadow = true;
+  groundFloorGroup.add(recFloor);
+
+  const hallFloor = new THREE.Mesh(new THREE.PlaneGeometry(X_HALL_R - (-HALF_W), Z_PORCH - Z_REC_SOUTH), sharedFloorMat);
+  hallFloor.rotation.x = -Math.PI / 2; hallFloor.position.set((-HALF_W + X_HALL_R) / 2, 0, (Z_REC_SOUTH + Z_PORCH) / 2); hallFloor.receiveShadow = true;
+  groundFloorGroup.add(hallFloor);
+
+  // 2. KITCHEN FLOOR (1.83 x 2.92 m) — warm pale architectural limestone tile
+  const kTile = createTilePBR('#ddd7cd', '#b8b0a3', 5, 8, false);
+  const kFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(HALF_W - X_HALL_R, Z_FRONT - Z_REC_SOUTH),
+    new THREE.MeshStandardMaterial({ map: kTile.map, bumpMap: kTile.bumpMap, bumpScale: 0.004, roughness: 0.65, envMapIntensity: 0.35 })
+  );
+  kFloor.rotation.x = -Math.PI / 2;
+  kFloor.position.set((X_HALL_R + HALF_W) / 2, 0.002, (Z_REC_SOUTH + Z_FRONT) / 2);
+  kFloor.receiveShadow = true;
+  groundFloorGroup.add(kFloor);
+
+  // Ground Floor Ceiling (auto-hides in Overhead / Full House views!)
+  gfCeilingMesh = new THREE.Group();
+  const cMain = new THREE.Mesh(new THREE.PlaneGeometry(HOUSE_W, Z_FRONT - Z_REAR), sharedCeilingMat);
+  cMain.rotation.x = Math.PI / 2; cMain.position.set(0, GF_H, (Z_REAR + Z_FRONT) / 2);
+  gfCeilingMesh.add(cMain);
+  const cPorch = new THREE.Mesh(new THREE.PlaneGeometry(X_HALL_R - (-HALF_W), Z_PORCH - Z_FRONT), sharedCeilingMat);
+  cPorch.rotation.x = Math.PI / 2; cPorch.position.set((-HALF_W + X_HALL_R) / 2, GF_H, (Z_FRONT + Z_PORCH) / 2);
+  gfCeilingMesh.add(cPorch);
+  groundFloorGroup.add(gfCeilingMesh);
+
+  // 3. EXTERIOR WALLS (Left full length to Porch, Right to Kitchen Front, Rear Patio, Front Kitchen + Porch)
+  const leftLen = Z_PORCH - Z_REAR + WT * 2;
+  gfLeftWallMesh = addWallBox(groundFloorGroup, WT, GF_H, leftLen, -HALF_W - WT / 2, GF_H / 2, (Z_REAR + Z_PORCH) / 2, sharedWallMat);
+
+  const rightLen = Z_FRONT - Z_REAR + WT * 2;
+  addWallBox(groundFloorGroup, WT, GF_H, rightLen, HALF_W + WT / 2, GF_H / 2, (Z_REAR + Z_FRONT) / 2, sharedWallMat);
+
+  // Rear Patio Wall (Z = Z_REAR) with sliding glass doors
+  const sideStripW = (HOUSE_W - PATIO_DOOR_W) / 2;
+  addWallBox(groundFloorGroup, sideStripW, GF_H, WT, -HALF_W + sideStripW / 2, GF_H / 2, Z_REAR - WT / 2, sharedWallMat);
+  addWallBox(groundFloorGroup, sideStripW, GF_H, WT,  HALF_W - sideStripW / 2, GF_H / 2, Z_REAR - WT / 2, sharedWallMat);
+  addWallBox(groundFloorGroup, PATIO_DOOR_W, GF_H - PATIO_DOOR_H, WT, 0, PATIO_DOOR_H + (GF_H - PATIO_DOOR_H) / 2, Z_REAR - WT / 2, sharedWallMat);
+
+  // Sliding Patio Glass Doors
+  const patioFrameMat = new THREE.MeshStandardMaterial({ color: 0x26292d, roughness: 0.42, metalness: 0.55, envMapIntensity: 0.9 });
+  const patioGlassMat = new THREE.MeshPhysicalMaterial({ color: 0xeef6fa, transparent: true, opacity: 0.16, roughness: 0.06, metalness: 0.05, reflectivity: 0.9, envMapIntensity: 1.4, depthWrite: false });
+  const pZ = Z_REAR - 0.07;
+  const addPBar = (w, h, d, x, y, z) => addWallBox(groundFloorGroup, w, h, d, x, y, z, patioFrameMat);
+  addPBar(PATIO_DOOR_W, 0.055, 0.10, 0, 0.0275, pZ);
+  addPBar(PATIO_DOOR_W, 0.06, 0.10, 0, PATIO_DOOR_H - 0.03, pZ);
+  addPBar(0.055, PATIO_DOOR_H, 0.10, -PATIO_DOOR_W / 2 + 0.028, PATIO_DOOR_H / 2, pZ);
+  addPBar(0.055, PATIO_DOOR_H, 0.10,  PATIO_DOOR_W / 2 - 0.028, PATIO_DOOR_H / 2, pZ);
+  const sashW = PATIO_DOOR_W / 2 - 0.01, sashH = PATIO_DOOR_H - 0.09;
+  [[-sashW / 2 + 0.01, pZ + 0.016], [sashW / 2 - 0.01, pZ - 0.016]].forEach(([sx, sz], idx) => {
+    addPBar(sashW, 0.048, 0.03, sx, 0.078, sz);
+    addPBar(sashW, 0.048, 0.03, sx, PATIO_DOOR_H - 0.084, sz);
+    addPBar(0.044, sashH, 0.03, sx - sashW / 2 + 0.022, PATIO_DOOR_H / 2, sz);
+    addPBar(0.044, sashH, 0.03, sx + sashW / 2 - 0.022, PATIO_DOOR_H / 2, sz);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(sashW - 0.08, sashH - 0.09), patioGlassMat);
+    pane.position.set(sx, PATIO_DOOR_H / 2, sz); groundFloorGroup.add(pane);
+    if (idx === 0) {
+      const hdl = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.24, 12), patioFrameMat);
+      hdl.position.set(sx + sashW / 2 - 0.026, 1.05, sz + 0.03); groundFloorGroup.add(hdl);
+    }
+  });
+
+  // Exterior Timber Terrace & Garden Backdrop (always visible in scene!)
+  const deckWood = createWoodPBR('oak', 3, 2);
+  const terrace = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.08, 2.5), new THREE.MeshStandardMaterial({ map: deckWood.map, roughness: 0.85, color: 0xb79b79 }));
+  terrace.position.set(0, -0.05, Z_REAR - 1.38); terrace.receiveShadow = true;
+  scene.add(terrace);
+
+  // Soft feathered daylight sunlight pool on oak floor
+  const beamC = document.createElement('canvas'); beamC.width = 512; beamC.height = 512;
+  const bCtx = beamC.getContext('2d');
+  const bg = bCtx.createRadialGradient(256, 256, 30, 256, 256, 240);
+  bg.addColorStop(0, 'rgba(255,244,214,0.22)'); bg.addColorStop(0.55, 'rgba(255,242,210,0.09)'); bg.addColorStop(1, 'rgba(255,240,200,0)');
+  bCtx.fillStyle = bg; bCtx.fillRect(0, 0, 512, 512);
+  sunBeamMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.3, 2.8),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(beamC), transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  sunBeamMesh.rotation.x = -Math.PI / 2; sunBeamMesh.position.set(0.25, 0.004, -0.95); sunBeamMesh.userData.ignoreRaycast = true;
+  groundFloorGroup.add(sunBeamMesh);
+
+  gardenDayTex = createGardenBackdrop(false);
+  gardenNightTex = createGardenBackdrop(true);
+  skyBackdropMat = new THREE.MeshBasicMaterial({ map: gardenDayTex, side: THREE.DoubleSide });
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 6.2), skyBackdropMat);
+  backdrop.position.set(0, 2.3, Z_REAR - 3.6);
+  scene.add(backdrop);
+
+  // 4. RECEPTION SOUTH PARTITION WALL (Z = Z_REC_SOUTH = +2.31)
+  // Left segment (behind stairs): -1.865 .. -0.96
+  const recSW1 = REC_DOOR_L - (-HALF_W);
+  addWallBox(groundFloorGroup, recSW1, GF_H, PT, -HALF_W + recSW1 / 2, GF_H / 2, Z_REC_SOUTH + PT / 2, sharedWallMat);
+  // Header over Reception Doorway
+  addWallBox(groundFloorGroup, REC_DOOR_W, GF_H - REC_DOOR_H, PT, REC_DOOR_CX, REC_DOOR_H + (GF_H - REC_DOOR_H) / 2, Z_REC_SOUTH + PT / 2, sharedWallMat);
+  // Right segment (separating Reception from Kitchen): -0.10 .. +1.865
+  const recSW2 = HALF_W - REC_DOOR_R;
+  addWallBox(groundFloorGroup, recSW2, GF_H, PT, REC_DOOR_R + recSW2 / 2, GF_H / 2, Z_REC_SOUTH + PT / 2, sharedWallMat);
+
+  // White 10-pane glazed interior French door hinged on left (-0.96), opening inward into Reception Room!
+  const casingMat = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.36 });
+  addWallBox(groundFloorGroup, 0.055, REC_DOOR_H + 0.05, PT + 0.03, REC_DOOR_L - 0.025, (REC_DOOR_H + 0.05) / 2, Z_REC_SOUTH + PT / 2, casingMat);
+  addWallBox(groundFloorGroup, 0.055, REC_DOOR_H + 0.05, PT + 0.03, REC_DOOR_R + 0.025, (REC_DOOR_H + 0.05) / 2, Z_REC_SOUTH + PT / 2, casingMat);
+  addWallBox(groundFloorGroup, REC_DOOR_W + 0.11, 0.065, PT + 0.03, REC_DOOR_CX, REC_DOOR_H + 0.03, Z_REC_SOUTH + PT / 2, casingMat);
+
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(REC_DOOR_L + 0.015, 0, Z_REC_SOUTH - 0.01);
+  doorPivot.rotation.y = 1.24; // gently open inward into Reception Room (matching floor plan arc!)
+  const dW = REC_DOOR_W - 0.03, dH = REC_DOOR_H - 0.015, dT = 0.04;
+  addWallBox(doorPivot, 0.095, dH, dT, 0.047, dH / 2, 0, casingMat);
+  addWallBox(doorPivot, 0.095, dH, dT, dW - 0.047, dH / 2, 0, casingMat);
+  addWallBox(doorPivot, dW, 0.13, dT, dW / 2, 0.065, 0, casingMat);
+  addWallBox(doorPivot, dW, 0.11, dT, dW / 2, dH - 0.055, 0, casingMat);
+  const gTop = dH - 0.11, gBot = 0.13;
+  addWallBox(doorPivot, 0.022, gTop - gBot, dT * 0.72, dW / 2, (gTop + gBot) / 2, 0, casingMat);
+  for (let i = 1; i <= 4; i++) addWallBox(doorPivot, dW - 0.19, 0.020, dT * 0.72, dW / 2, gBot + (gTop - gBot) * (i / 5), 0, casingMat);
+  const dGlass = new THREE.Mesh(new THREE.PlaneGeometry(dW - 0.19, gTop - gBot), patioGlassMat);
+  dGlass.position.set(dW / 2, (gTop + gBot) / 2, 0); doorPivot.add(dGlass);
+  groundFloorGroup.add(doorPivot);
+
+  // Dynamic skirting & cornice groups for Reception Room
+  skirtingGroup = new THREE.Group();
+  corniceGroup = new THREE.Group();
+  groundFloorGroup.add(skirtingGroup);
+  groundFloorGroup.add(corniceGroup);
+
+  // 5. KITCHEN WALLS & FRONT WINDOW (Z = Z_FRONT = +5.23, X: -0.02 .. +1.865)
+  // Partition between Hallway & Kitchen (X = X_HALL_R = -0.02) with open doorway (Z: +2.50 .. +3.32)
+  addWallBox(groundFloorGroup, PT, GF_H, 0.22, X_HALL_R, GF_H / 2, Z_REC_SOUTH + 0.11, sharedWallMat);
+  addWallBox(groundFloorGroup, PT, GF_H - 2.06, 0.86, X_HALL_R, 2.06 + (GF_H - 2.06) / 2, 2.93, sharedWallMat);
+  const kwSouthLen = Z_FRONT - 3.36;
+  addWallBox(groundFloorGroup, PT, GF_H, kwSouthLen, X_HALL_R, GF_H / 2, 3.36 + kwSouthLen / 2, sharedWallMat);
+
+  // Kitchen Front Exterior Wall (Z = Z_FRONT) with Window (X: +0.38 .. +1.36, Y: 0.96 .. 2.08)
+  addWallBox(groundFloorGroup, 0.44, GF_H, WT, X_HALL_R + 0.20, GF_H / 2, Z_FRONT + WT / 2, sharedWallMat);
+  addWallBox(groundFloorGroup, 0.54, GF_H, WT, HALF_W - 0.27, GF_H / 2, Z_FRONT + WT / 2, sharedWallMat);
+  addWallBox(groundFloorGroup, 0.98, 0.96, WT, 0.87, 0.48, Z_FRONT + WT / 2, sharedWallMat);
+  addWallBox(groundFloorGroup, 0.98, GF_H - 2.08, WT, 0.87, 2.08 + (GF_H - 2.08) / 2, Z_FRONT + WT / 2, sharedWallMat);
+  addWindowUnit(groundFloorGroup, 0.98, 1.12, 0.87, 1.52, Z_FRONT + WT / 2, Math.PI);
+
+  // 6. FRONT ENTRANCE PORCH ("IN") & HALLWAY STORAGE CUPBOARDS
+  // Right porch cheek wall (X = X_HALL_R, Z: +5.23 .. +6.52) with slim frosted window
+  addWallBox(groundFloorGroup, WT, GF_H, 0.55, X_HALL_R + WT / 2, GF_H / 2, Z_PORCH - 0.275, sharedWallMat);
+  addWallBox(groundFloorGroup, WT, 0.85, 0.74, X_HALL_R + WT / 2, 0.425, Z_FRONT + 0.37, sharedWallMat);
+  addWallBox(groundFloorGroup, WT, GF_H - 2.05, 0.74, X_HALL_R + WT / 2, 2.05 + (GF_H - 2.05) / 2, Z_FRONT + 0.37, sharedWallMat);
+  addWindowUnit(groundFloorGroup, 0.72, 1.20, X_HALL_R + WT / 2, 1.45, Z_FRONT + 0.37, Math.PI / 2);
+
+  // Front Porch Entry Wall (Z = Z_PORCH) with Front Door ("IN")
+  addWallBox(groundFloorGroup, 0.92, GF_H, WT, -HALF_W + 0.46, GF_H / 2, Z_PORCH + WT / 2, sharedWallMat);
+  addWallBox(groundFloorGroup, 0.96, GF_H - 2.10, WT, -0.46, 2.10 + (GF_H - 2.10) / 2, Z_PORCH + WT / 2, sharedWallMat);
+  // Dark Nordic timber front entry door (slightly ajar / closed with brass handle)
+  const frontDoorMat = new THREE.MeshStandardMaterial({ color: 0x26323c, roughness: 0.46 });
+  addWallBox(groundFloorGroup, 0.88, 2.08, 0.055, -0.46, 1.04, Z_PORCH + 0.04, frontDoorMat);
+  // Porch coat cupboard on left (-1.865 .. -1.12, Z: 5.88 .. 6.52)
+  addWallBox(groundFloorGroup, 0.72, 2.25, 0.60, -HALF_W + 0.36, 1.125, Z_PORCH - 0.30, casingMat);
+  // Under-stairs cupboard on left (-1.865 .. -0.98, Z: 4.58 .. 5.20)
+  addWallBox(groundFloorGroup, 0.86, 2.05, 0.62, -HALF_W + 0.43, 1.025, 4.89, casingMat);
+
+  // 7. STAIRCASE ("Up") — 13 Solid Oak Treads + White Risers ascending from Z = +4.48 to First Floor (Y = 2.73 m)
+  const stairOakPBR = createWoodPBR('oak', 1, 1);
+  const stairOakMat = new THREE.MeshStandardMaterial({ map: stairOakPBR.map, roughness: 0.48 });
+  const stairW = X_STAIR_R - (-HALF_W) - 0.02; // ~0.885 m
+  const stairCX = -HALF_W + stairW / 2 + 0.01;
+  const numSteps = 13;
+  const runTotal = 2.10; // Z from 4.46 down to 2.36
+  const stepRun = runTotal / numSteps;
+  const stepRise = FF_Y / numSteps;
+
+  for (let i = 0; i < numSteps; i++) {
+    const sy = (i + 1) * stepRise;
+    const sz = 4.46 - (i + 0.5) * stepRun;
+    // White riser
+    addWallBox(groundFloorGroup, stairW, stepRise, 0.024, stairCX, sy - stepRise / 2, sz + stepRun / 2, casingMat);
+    // Solid oak tread with subtle bullnose overhang
+    addWallBox(groundFloorGroup, stairW, 0.032, stepRun + 0.03, stairCX, sy - 0.016, sz, stairOakMat);
+    // Crisp closed stringer under stair flight
+    addWallBox(groundFloorGroup, 0.04, sy, stepRun + 0.01, X_STAIR_R - 0.02, sy / 2, sz, sharedWallMat);
+  }
+  // Right stair partition wall (partial height balustrade / handrail ascending along X = X_STAIR_R)
+  const railDir = new THREE.Vector3(0, FF_Y, -runTotal);
+  const railLen = railDir.length();
+  const rail = new THREE.Mesh(new RoundedBoxGeometry(0.045, 0.045, railLen, 2, 0.01), stairOakMat);
+  rail.position.set(X_STAIR_R, 0.90 + FF_Y / 2, 4.46 - runTotal / 2);
+  rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), railDir.clone().normalize());
+  groundFloorGroup.add(rail);
+
+  // 8. FULL SCANDINAVIAN U-SHAPED KITCHEN (2.92 × 1.83 m)
+  buildKitchen(groundFloorGroup);
+}
+
+function buildKitchen(parent) {
+  const cabMat = new THREE.MeshStandardMaterial({ color: 0xded9cf, roughness: 0.46, envMapIntensity: 0.35 });
+  const oakPBR = createWoodPBR('oak', 2, 1);
+  const worktopMat = new THREE.MeshStandardMaterial({ map: oakPBR.map, roughness: 0.42, envMapIntensity: 0.45 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xdce1e6, metalness: 0.82, roughness: 0.24, envMapIntensity: 1.4 });
+  const hobGlassMat = new THREE.MeshPhysicalMaterial({ color: 0x16181c, roughness: 0.08, clearcoat: 0.9, envMapIntensity: 1.4 });
+  const splashTile = createTilePBR('#f1eee8', '#d5cfc4', 10, 6, false);
+  const splashMat = new THREE.MeshStandardMaterial({ map: splashTile.map, roughness: 0.32, envMapIntensity: 0.55 });
+  const plinthMat = new THREE.MeshStandardMaterial({ color: 0x383a3d, roughness: 0.85 });
+
+  // Tall integrated matte-stone Fridge-Freezer in top-right corner (Z: +2.38 .. +3.00, X: +1.26 .. +1.85)
+  addWallBox(parent, 0.59, 2.12, 0.62, HALF_W - 0.30, 1.06, Z_REC_SOUTH + 0.36, cabMat);
+  addWallBox(parent, 0.012, 0.42, 0.025, HALF_W - 0.60, 1.32, Z_REC_SOUTH + 0.56, steelMat); // tall handle
+
+  // Right Counter Run (Z: +3.02 .. +5.22, X: +1.265 .. +1.865)
+  const rLen = Z_FRONT - 3.02;
+  const rCZ = 3.02 + rLen / 2;
+  addWallBox(parent, 0.54, 0.10, rLen, HALF_W - 0.27, 0.05, rCZ, plinthMat);
+  addWallBox(parent, 0.58, 0.77, rLen, HALF_W - 0.29, 0.485, rCZ, cabMat);
+  addWallBox(parent, 0.61, 0.036, rLen, HALF_W - 0.305, 0.888, rCZ, worktopMat);
+  // Subway tile backsplash along right wall
+  const splash = new THREE.Mesh(new THREE.PlaneGeometry(rLen, 0.62), splashMat);
+  splash.rotation.y = -Math.PI / 2; splash.position.set(HALF_W - 0.008, 1.21, rCZ); parent.add(splash);
+
+  // Built-in 4-Burner Hob & Stainless Oven centered on Right Wall (Z = +3.92 — exact floor plan position!)
+  const hobZ = 3.92;
+  addWallBox(parent, 0.50, 0.012, 0.58, HALF_W - 0.31, 0.912, hobZ, hobGlassMat);
+  [[-0.11, -0.13], [0.11, -0.13], [-0.11, 0.13], [0.11, 0.13]].forEach(([bx, bz]) => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.006, 8, 24), new THREE.MeshStandardMaterial({ color: 0x454a52, roughness: 0.4 }));
+    ring.rotation.x = Math.PI / 2; ring.position.set(HALF_W - 0.31 + bx, 0.92, hobZ + bz); parent.add(ring);
+  });
+  // Built-in black glass oven door beneath hob
+  addWallBox(parent, 0.025, 0.56, 0.58, HALF_W - 0.585, 0.52, hobZ, hobGlassMat);
+  addWallBox(parent, 0.035, 0.018, 0.48, HALF_W - 0.605, 0.74, hobZ, steelMat);
+
+  // Sleek upper wall cabinets + slim extractor hood above hob
+  addWallBox(parent, 0.34, 0.68, 0.56, HALF_W - 0.17, 1.88, 3.31, cabMat);
+  addWallBox(parent, 0.34, 0.68, 0.85, HALF_W - 0.17, 1.88, 4.78, cabMat);
+  addWallBox(parent, 0.44, 0.07, 0.60, HALF_W - 0.22, 1.62, hobZ, steelMat);
+  addWallBox(parent, 0.20, 0.86, 0.22, HALF_W - 0.10, 2.08, hobZ, steelMat);
+
+  // Front Counter Run under Kitchen Window (Z: +4.63 .. +5.23, X: +0.03 .. +1.265)
+  const fW = 1.24;
+  const fCX = 0.03 + fW / 2;
+  addWallBox(parent, fW, 0.10, 0.54, fCX, 0.05, Z_FRONT - 0.27, plinthMat);
+  addWallBox(parent, fW, 0.77, 0.58, fCX, 0.485, Z_FRONT - 0.29, cabMat);
+  addWallBox(parent, fW, 0.036, 0.61, fCX, 0.888, Z_FRONT - 0.305, worktopMat);
+
+  // Stainless Steel Sink + Drainer + Gooseneck Tap centered under Kitchen Window (X = +0.76 — exact floor plan position!)
+  addWallBox(parent, 0.74, 0.014, 0.44, 0.76, 0.910, Z_FRONT - 0.31, steelMat);
+  addWallBox(parent, 0.38, 0.016, 0.36, 0.64, 0.912, Z_FRONT - 0.31, new THREE.MeshStandardMaterial({ color: 0x8b929a, metalness: 0.8, roughness: 0.35 }));
+  const tapPost = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.24, 12), steelMat);
+  tapPost.position.set(0.64, 1.03, Z_FRONT - 0.08); parent.add(tapPost);
+  const tapArc = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.010, 10, 18, Math.PI), steelMat);
+  tapArc.rotation.y = Math.PI / 2; tapArc.position.set(0.64, 1.15, Z_FRONT - 0.155); parent.add(tapArc);
+
+  // Left Return Base Counter (X: +0.03 .. +0.58, Z: +3.55 .. +4.63) completing the exact U-shape on floor plan
+  const lLen = 1.08;
+  addWallBox(parent, 0.50, 0.10, lLen, 0.30, 0.05, 3.55 + lLen / 2, plinthMat);
+  addWallBox(parent, 0.54, 0.77, lLen, 0.30, 0.485, 3.55 + lLen / 2, cabMat);
+  addWallBox(parent, 0.57, 0.036, lLen, 0.315, 0.888, 3.55 + lLen / 2, worktopMat);
+  // Espresso machine & cutting board on left return worktop
+  addWallBox(parent, 0.22, 0.28, 0.24, 0.24, 1.05, 3.85, new THREE.MeshStandardMaterial({ color: 0x22262b, metalness: 0.5, roughness: 0.3 }));
+
+  // Kitchen warm evening ceiling light + under-cabinet glow
+  const kLight = new THREE.PointLight(0xffcf8a, 0, 5.5, 1.6);
+  kLight.position.set(0.95, GF_H - 0.22, 3.80);
+  parent.add(kLight);
+  houseNightLights.push({ light: kLight, intensity: 2.2 });
+
+  const kSpotMat = new THREE.MeshStandardMaterial({ color: 0xfff5e4, emissive: 0xffc675, emissiveIntensity: 0 });
+  const kSpot = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 16), kSpotMat);
+  kSpot.position.set(0.95, GF_H - 0.02, 3.80); parent.add(kSpot);
+  houseNightBulbs.push(kSpotMat);
+}
+
+// ============================================================
+// 5B. FIRST FLOOR (UPPER FLOOR) — BEDROOM 1, BATHROOM, LANDING, BEDROOM 2
+// ============================================================
+function buildFirstFloorShellAndRooms() {
+  const WT = 0.14, PT = 0.10;
+  const y0 = FF_Y; // 2.73 m
+  const H  = FF_H; // 2.45 m
+
+  // Wide warm Scandinavian oak floor for Bedrooms & Landing
+  const bedWoodPBR = createWoodPBR('oak', 3.2, 4.5);
+  const bedFloorMat = new THREE.MeshStandardMaterial({ map: bedWoodPBR.map, bumpMap: bedWoodPBR.bumpMap, bumpScale: 0.005, roughness: 0.72, envMapIntensity: 0.42 });
+
+  // Structural Floor Slab (with stairwell opening on left middle X: -1.865..-0.96, Z: 1.05..2.69!)
+  // Rear Bedroom 1 slab (full width, Z: -2.31 .. +0.94)
+  addWallBox(firstFloorGroup, HOUSE_W + WT * 2, SLAB_T, Z_BED1_S - Z_REAR + WT, 0, y0 - SLAB_T / 2, (Z_REAR + Z_BED1_S) / 2 - WT / 2, bedFloorMat);
+  // Middle Right (Landing + Bathroom) slab (X: -0.96 .. +1.865, Z: +0.94 .. +2.69)
+  const midSlabW = HALF_W - X_STAIR_R + WT;
+  addWallBox(firstFloorGroup, midSlabW, SLAB_T, Z_BED2_N - Z_BED1_S, X_STAIR_R + midSlabW / 2, y0 - SLAB_T / 2, (Z_BED1_S + Z_BED2_N) / 2, bedFloorMat);
+  // Front Bedroom 2 slab (full width, Z: +2.69 .. +5.23)
+  addWallBox(firstFloorGroup, HOUSE_W + WT * 2, SLAB_T, Z_FRONT - Z_BED2_N + WT, 0, y0 - SLAB_T / 2, (Z_BED2_N + Z_FRONT) / 2 + WT / 2, bedFloorMat);
+
+  // Bathroom terrazzo floor overlay (X: -0.06 .. +1.865, Z: +0.94 .. +2.69)
+  const bTile = createTilePBR('#e2dcd2', '#c0b8ac', 5, 5, true);
+  const bathFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(HALF_W - (-0.06), Z_BED2_N - Z_BED1_S),
+    new THREE.MeshStandardMaterial({ map: bTile.map, bumpMap: bTile.bumpMap, bumpScale: 0.004, roughness: 0.55, envMapIntensity: 0.45 })
+  );
+  bathFloor.rotation.x = -Math.PI / 2; bathFloor.position.set((-0.06 + HALF_W) / 2, y0 + 0.004, (Z_BED1_S + Z_BED2_N) / 2);
+  bathFloor.receiveShadow = true;
+  firstFloorGroup.add(bathFloor);
+
+  // First Floor Ceiling (auto-hides in Overhead / Full House Cutaway views!)
+  ffCeilingMesh = new THREE.Mesh(new THREE.PlaneGeometry(HOUSE_W, Z_FRONT - Z_REAR), sharedCeilingMat);
+  ffCeilingMesh.rotation.x = Math.PI / 2; ffCeilingMesh.position.set(0, y0 + H, (Z_REAR + Z_FRONT) / 2);
+  firstFloorGroup.add(ffCeilingMesh);
+
+  // First Floor Exterior Perimeter Walls (exact same 3.73 x 7.54 m block stacked over Ground Floor)
+  const mainLen = Z_FRONT - Z_REAR + WT * 2;
+  ffLeftWallMesh = addWallBox(firstFloorGroup, WT, H, mainLen, -HALF_W - WT / 2, y0 + H / 2, (Z_REAR + Z_FRONT) / 2, sharedWallMat);
+  addWallBox(firstFloorGroup, WT, H, mainLen,  HALF_W + WT / 2, y0 + H / 2, (Z_REAR + Z_FRONT) / 2, sharedWallMat);
+
+  // Rear Exterior Wall (Z = Z_REAR) with Bedroom 1 Window (W = 1.48 m)
+  const w1L = (HOUSE_W - 1.48) / 2;
+  addWallBox(firstFloorGroup, w1L, H, WT, -HALF_W + w1L / 2, y0 + H / 2, Z_REAR - WT / 2, sharedWallMat);
+  addWallBox(firstFloorGroup, w1L, H, WT,  HALF_W - w1L / 2, y0 + H / 2, Z_REAR - WT / 2, sharedWallMat);
+  addWallBox(firstFloorGroup, 1.48, 0.85, WT, 0, y0 + 0.425, Z_REAR - WT / 2, sharedWallMat);
+  addWallBox(firstFloorGroup, 1.48, H - 2.08, WT, 0, y0 + 2.08 + (H - 2.08) / 2, Z_REAR - WT / 2, sharedWallMat);
+  addWindowUnit(firstFloorGroup, 1.48, 1.23, 0, y0 + 1.465, Z_REAR - WT / 2, 0);
+
+  // Front Exterior Wall (Z = Z_FRONT) with Bedroom 2 Window (W = 1.56 m)
+  const w2L = (HOUSE_W - 1.56) / 2;
+  addWallBox(firstFloorGroup, w2L, H, WT, -HALF_W + w2L / 2, y0 + H / 2, Z_FRONT + WT / 2, sharedWallMat);
+  addWallBox(firstFloorGroup, w2L, H, WT,  HALF_W - w2L / 2, y0 + H / 2, Z_FRONT + WT / 2, sharedWallMat);
+  addWallBox(firstFloorGroup, 1.56, 0.85, WT, 0, y0 + 0.425, Z_FRONT + WT / 2, sharedWallMat);
+  addWallBox(firstFloorGroup, 1.56, H - 2.08, WT, 0, y0 + 2.08 + (H - 2.08) / 2, Z_FRONT + WT / 2, sharedWallMat);
+  addWindowUnit(firstFloorGroup, 1.56, 1.23, 0, y0 + 1.465, Z_FRONT + WT / 2, Math.PI);
+
+  // Interior Partition Walls on First Floor:
+  // A) Bedroom 1 South Wall (Z = Z_BED1_S = +0.94) with Doorway (X: -0.92 .. -0.14)
+  addWallBox(firstFloorGroup, -0.92 - (-HALF_W), H, PT, (-HALF_W - 0.92) / 2, y0 + H / 2, Z_BED1_S, sharedWallMat);
+  addWallBox(firstFloorGroup, 0.78, H - 2.02, PT, -0.53, y0 + 2.02 + (H - 2.02) / 2, Z_BED1_S, sharedWallMat);
+  addWallBox(firstFloorGroup, HALF_W - (-0.14), H, PT, (-0.14 + HALF_W) / 2, y0 + H / 2, Z_BED1_S, sharedWallMat);
+  addInteriorDoor(firstFloorGroup, 0.76, 2.00, -0.90, y0, Z_BED1_S - 0.03, 1.15, 1);
+
+  // B) Bedroom 2 North Wall (Z = Z_BED2_N = +2.69) with Doorway (X: -0.92 .. -0.14)
+  addWallBox(firstFloorGroup, -0.92 - (-HALF_W), H, PT, (-HALF_W - 0.92) / 2, y0 + H / 2, Z_BED2_N, sharedWallMat);
+  addWallBox(firstFloorGroup, 0.78, H - 2.02, PT, -0.53, y0 + 2.02 + (H - 2.02) / 2, Z_BED2_N, sharedWallMat);
+  addWallBox(firstFloorGroup, HALF_W - (-0.14), H, PT, (-0.14 + HALF_W) / 2, y0 + H / 2, Z_BED2_N, sharedWallMat);
+  addInteriorDoor(firstFloorGroup, 0.76, 2.00, -0.90, y0, Z_BED2_N + 0.03, -1.15, 1);
+
+  // C) Bathroom West Wall (X = -0.08, Z: +0.94 .. +2.69) with Doorway (Z: +1.12 .. +1.86)
+  addWallBox(firstFloorGroup, PT, H, 0.18, -0.08, y0 + H / 2, Z_BED1_S + 0.09, sharedWallMat);
+  addWallBox(firstFloorGroup, PT, H - 2.02, 0.74, -0.08, y0 + 2.02 + (H - 2.02) / 2, 1.49, sharedWallMat);
+  addWallBox(firstFloorGroup, PT, H, Z_BED2_N - 1.86, -0.08, y0 + H / 2, 1.86 + (Z_BED2_N - 1.86) / 2, sharedWallMat);
+  addInteriorDoor(firstFloorGroup, 0.72, 2.00, -0.02, y0, 1.06, -0.08, 1); // folded neatly open against north bathroom wall
+
+  // D) Upper Stairwell Guard Balustrade (X = X_STAIR_R, Z: +1.35 .. +2.69)
+  const balOakMat = new THREE.MeshStandardMaterial({ map: createWoodPBR('oak', 1, 1).map, roughness: 0.45 });
+  const balWhite = new THREE.MeshStandardMaterial({ color: 0xf1efe9, roughness: 0.4 });
+  addWallBox(firstFloorGroup, 0.055, 0.045, 1.38, X_STAIR_R, y0 + 0.94, 2.00, balOakMat);
+  for (let bz = 1.38; bz <= 2.62; bz += 0.14) {
+    addWallBox(firstFloorGroup, 0.022, 0.92, 0.022, X_STAIR_R, y0 + 0.46, bz, balWhite);
+  }
+
+  // E) Bedroom 2 Built-In Over-Stairs Cupboard (Top-Left Corner: X: -1.865..-0.96, Z: 2.69..3.55 — exact floor plan!)
+  addWallBox(firstFloorGroup, 0.88, H, 0.84, -HALF_W + 0.44, y0 + H / 2, Z_BED2_N + 0.44, balWhite);
+  // Subtle cupboard door trim & brass knob facing south into Bedroom 2
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a861, metalness: 0.85, roughness: 0.28 });
+  const cKnob = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10), brass);
+  cKnob.position.set(-1.12, y0 + 1.02, Z_BED2_N + 0.88); firstFloorGroup.add(cKnob);
+
+  // F) MODERN ARCHITECTURAL BATHROOM FIXTURES (WC, Walk-in Glass Shower, Oak Vanity & Backlit Mirror)
+  buildBathroomFixtures(firstFloorGroup, y0);
+
+  // G) BEDROOM 1 & BEDROOM 2 MOVABLE SCANDINAVIAN FURNITURE
+  buildUpperFloorFurniture(y0);
+}
+
+function buildBathroomFixtures(parent, y0) {
+  const porcMat = new THREE.MeshPhysicalMaterial({ color: 0xf8f7f4, roughness: 0.14, clearcoat: 0.8, envMapIntensity: 0.9 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe6eaee, metalness: 0.9, roughness: 0.16, envMapIntensity: 1.5 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xedf6f8, transmission: 0.86, transparent: true, opacity: 1, roughness: 0.05, ior: 1.5, thickness: 0.015 });
+  const oakMat = new THREE.MeshStandardMaterial({ map: createWoodPBR('oak', 1, 1).map, roughness: 0.48 });
+
+  // Soft vertical chalk-sage wall tile lining the shower corner
+  const wallTile = createTilePBR('#d8ded8', '#bcc4bc', 12, 6, false);
+  const wTileMat = new THREE.MeshStandardMaterial({ map: wallTile.map, roughness: 0.35, envMapIntensity: 0.45 });
+  const shBack = new THREE.Mesh(new THREE.PlaneGeometry(1.70, 2.35), wTileMat);
+  shBack.rotation.y = -Math.PI / 2; shBack.position.set(HALF_W - 0.008, y0 + 1.18, 1.82); parent.add(shBack);
+
+  // 1. Walk-in Glass Shower Enclosure (Bottom-Right Corner: X: +0.96 .. +1.85, Z: +1.80 .. +2.64 — exact plan!)
+  addWallBox(parent, 0.88, 0.055, 0.84, 1.40, y0 + 0.028, 2.22, porcMat);
+  // Frameless glass screen separating shower from WC
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.012, 2.02, 0.82), glassMat);
+  screen.position.set(0.96, y0 + 1.04, 2.22); parent.add(screen);
+  addWallBox(parent, 0.022, 2.04, 0.022, 0.96, y0 + 1.04, 2.62, chromeMat);
+  // Chrome rainfall shower column & head
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.25, 12), chromeMat);
+  pipe.position.set(1.80, y0 + 1.50, 2.22); parent.add(pipe);
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.014, 24), chromeMat);
+  head.position.set(1.56, y0 + 2.12, 2.22); parent.add(head);
+
+  // 2. Concealed-Cistern WC / Toilet (South Bathroom Wall: X = +0.44, Z = +2.38 — exact floor plan!)
+  addWallBox(parent, 0.62, 1.02, 0.20, 0.44, y0 + 0.51, 2.54, sharedWallMat);
+  const wcBase = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.40, 0.48, 4, 0.08), porcMat);
+  wcBase.position.set(0.44, y0 + 0.22, 2.24); wcBase.castShadow = true; parent.add(wcBase);
+  const wcLid = new THREE.Mesh(new RoundedBoxGeometry(0.37, 0.04, 0.44, 3, 0.02), porcMat);
+  wcLid.position.set(0.44, y0 + 0.44, 2.24); parent.add(wcLid);
+
+  // 3. Oak Floating Vanity, Ceramic Basin & Warm Backlit Round Mirror (East Wall: X = +1.60, Z = +1.34 — exact plan!)
+  addWallBox(parent, 0.44, 0.42, 0.68, HALF_W - 0.23, y0 + 0.60, 1.34, oakMat);
+  const basin = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.11, 0.52, 4, 0.04), porcMat);
+  basin.position.set(HALF_W - 0.23, y0 + 0.86, 1.34); parent.add(basin);
+  const tap = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.16, 12), chromeMat);
+  tap.position.set(HALF_W - 0.07, y0 + 0.94, 1.34); parent.add(tap);
+
+  // Backlit round vanity mirror
+  const mirrorHaloMat = new THREE.MeshStandardMaterial({ color: 0xfff5e2, emissive: 0xffd28e, emissiveIntensity: 0.0 });
+  const halo = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.016, 32), mirrorHaloMat);
+  halo.rotation.z = Math.PI / 2; halo.position.set(HALF_W - 0.016, y0 + 1.54, 1.34); parent.add(halo);
+  houseNightBulbs.push(mirrorHaloMat);
+
+  const mirror = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.285, 0.285, 0.018, 32),
+    new THREE.MeshPhysicalMaterial({ color: 0xe6edf2, metalness: 0.95, roughness: 0.04, envMapIntensity: 1.6 })
+  );
+  mirror.rotation.z = Math.PI / 2; mirror.position.set(HALF_W - 0.024, y0 + 1.54, 1.34); parent.add(mirror);
+
+  const bLight = new THREE.PointLight(0xffdfb0, 0, 4.5, 1.6);
+  bLight.position.set(0.92, y0 + 2.20, 1.78); parent.add(bLight);
+  houseNightLights.push({ light: bLight, intensity: 2.0 });
+}
+
+function makeBedGroup(w, len, duvetColor, accentColor, y0) {
+  const g = new THREE.Group();
+  g.add(createContactShadow(w + 0.16, len + 0.16, 0.25));
+  const oakMat = new THREE.MeshStandardMaterial({ map: createWoodPBR('oak', 1.5, 1.5).map, roughness: 0.46 });
+  const linenMat = new THREE.MeshPhysicalMaterial({ color: 0xf1ece3, roughness: 0.92, sheen: 0.45, sheenColor: new THREE.Color('#fffdf8') });
+  const duvetMat = new THREE.MeshPhysicalMaterial({ color: duvetColor, roughness: 0.94, sheen: 0.55, sheenColor: new THREE.Color('#ffffff') });
+  const throwMat = new THREE.MeshPhysicalMaterial({ color: accentColor, roughness: 0.92, sheen: 0.45 });
+
+  // Solid oak platform frame + tapered legs
+  const frame = new THREE.Mesh(new RoundedBoxGeometry(w + 0.06, 0.12, len + 0.06, 3, 0.015), oakMat);
+  frame.position.y = 0.22; frame.castShadow = true; frame.receiveShadow = true; g.add(frame);
+  [[-w / 2, -len / 2 + 0.06], [w / 2, -len / 2 + 0.06], [-w / 2, len / 2 - 0.06], [w / 2, len / 2 - 0.06]].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.016, 0.18, 12), oakMat);
+    leg.position.set(lx, 0.09, lz); leg.castShadow = true; g.add(leg);
+  });
+  // Sculpted oak + upholstered linen headboard at -Z end
+  const hb = new THREE.Mesh(new RoundedBoxGeometry(w + 0.08, 0.72, 0.08, 4, 0.025), oakMat);
+  hb.position.set(0, 0.62, -len / 2 - 0.02); hb.castShadow = true; g.add(hb);
+  const hbPad = new THREE.Mesh(new RoundedBoxGeometry(w - 0.04, 0.54, 0.06, 5, 0.025), linenMat);
+  hbPad.position.set(0, 0.65, -len / 2 + 0.03); g.add(hbPad);
+
+  // Mattress + plush folded duvet + accent throw runner + pillows
+  const matt = new THREE.Mesh(new RoundedBoxGeometry(w, 0.22, len, 4, 0.04), linenMat);
+  matt.position.set(0, 0.37, 0); matt.castShadow = true; matt.receiveShadow = true; g.add(matt);
+  const duvet = new THREE.Mesh(new RoundedBoxGeometry(w + 0.05, 0.18, len * 0.72, 5, 0.06), duvetMat);
+  duvet.position.set(0, 0.42, len * 0.14); duvet.castShadow = true; duvet.receiveShadow = true; g.add(duvet);
+  const runner = new THREE.Mesh(new RoundedBoxGeometry(w + 0.07, 0.04, 0.42, 4, 0.018), throwMat);
+  runner.position.set(0, 0.50, len * 0.32); g.add(runner);
+
+  [-w * 0.24, w * 0.24].forEach(px => {
+    const pil = new THREE.Mesh(new RoundedBoxGeometry(w * 0.42, 0.14, 0.36, 4, 0.055), linenMat);
+    pil.position.set(px, 0.52, -len / 2 + 0.24); pil.rotation.x = 0.28; pil.castShadow = true; g.add(pil);
+  });
+  return g;
+}
+
+function buildUpperFloorFurniture(y0) {
+  const oakMat = new THREE.MeshStandardMaterial({ map: createWoodPBR('oak', 1.4, 1.4).map, roughness: 0.46 });
+  const warmLampMat = new THREE.MeshStandardMaterial({ color: 0xf7f1e6, emissive: 0xffb355, emissiveIntensity: 0.0, roughness: 0.45 });
+  houseNightBulbs.push(warmLampMat);
+
+  // === BEDROOM 1 (Rear: 3.73 x 3.25 m, Z: -2.31 .. +0.94) ===
+  // 1. King Bed + Integrated Nightstands & Bedside Lamps
+  const bed1 = makeBedGroup(1.62, 2.02, 0xd8cfc2, 0x7b563c, y0);
+  // Twin bedside tables flanking headboard
+  [-1.08, 1.08].forEach(nx => {
+    const ns = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.48, 0.38, 3, 0.012), oakMat);
+    ns.position.set(nx, 0.24, -0.78); ns.castShadow = true; bed1.add(ns);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.085, 18, 14), warmLampMat);
+    globe.position.set(nx, 0.565, -0.78); bed1.add(globe);
+  });
+  registerMovable('bed1', 'Bedroom 1 · King Bed', bed1, 1.28, 1.06, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED1 });
+  setItemTransform(furnitureMap.bed1, 0.72, -0.76, -Math.PI / 2);
+
+  // 2. Bedroom 1 Fluted-Oak Double Wardrobe (against left wall)
+  const ward1 = new THREE.Group();
+  ward1.add(createContactShadow(1.32, 0.64, 0.24));
+  const wBody = new THREE.Mesh(new RoundedBoxGeometry(1.26, 2.06, 0.56, 3, 0.01), oakMat);
+  wBody.position.y = 1.03; wBody.castShadow = true; wBody.receiveShadow = true; ward1.add(wBody);
+  const brassPull = new THREE.MeshStandardMaterial({ color: 0xc9a861, metalness: 0.85, roughness: 0.28 });
+  [-0.04, 0.04].forEach(px => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.24, 0.022), brassPull);
+    p.position.set(px, 1.05, 0.29); ward1.add(p);
+  });
+  registerMovable('wardrobe1', 'Bedroom 1 · Oak Wardrobe', ward1, 0.64, 0.29, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED1 });
+  setItemTransform(furnitureMap.wardrobe1, -1.55, -0.82, Math.PI / 2);
+
+  // Bedroom 1 warm evening light & pendant lantern
+  const b1Light = new THREE.PointLight(0xffbe68, 0, 7.0, 1.6);
+  b1Light.position.set(0, y0 + FF_H - 0.55, -0.68); firstFloorGroup.add(b1Light);
+  houseNightLights.push({ light: b1Light, intensity: 2.6 });
+  const b1Lantern = new THREE.Mesh(new THREE.SphereGeometry(0.20, 24, 18), warmLampMat);
+  b1Lantern.position.set(0, y0 + FF_H - 0.48, -0.68); firstFloorGroup.add(b1Lantern);
+
+  // === BEDROOM 2 (Front: 3.73 x 2.54 m, Z: +2.69 .. +5.23) ===
+  // 1. Double Bed (Headboard against right wall)
+  const bed2 = makeBedGroup(1.42, 1.98, 0x9aa698, 0xd8cfc2, y0);
+  const ns2 = new THREE.Mesh(new RoundedBoxGeometry(0.40, 0.46, 0.36, 3, 0.012), oakMat);
+  ns2.position.set(-0.96, 0.23, -0.76); ns2.castShadow = true; bed2.add(ns2);
+  const g2 = new THREE.Mesh(new THREE.SphereGeometry(0.08, 18, 14), warmLampMat);
+  g2.position.set(-0.96, 0.54, -0.76); bed2.add(g2);
+  registerMovable('bed2', 'Bedroom 2 · Double Bed', bed2, 1.15, 1.02, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED2 });
+  setItemTransform(furnitureMap.bed2, 0.78, 3.92, -Math.PI / 2);
+
+  // 2. Minimalist Scandinavian Study Desk & Chair by Front Window
+  const desk2 = new THREE.Group();
+  desk2.add(createContactShadow(1.14, 0.62, 0.20));
+  const dTop = new THREE.Mesh(new RoundedBoxGeometry(1.08, 0.028, 0.52, 3, 0.008), oakMat);
+  dTop.position.y = 0.74; dTop.castShadow = true; dTop.receiveShadow = true; desk2.add(dTop);
+  [[-0.48, -0.20], [0.48, -0.20], [-0.48, 0.20], [0.48, 0.20]].forEach(([lx, lz]) => {
+    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.013, 0.73, 10), oakMat);
+    l.position.set(lx, 0.365, lz); l.castShadow = true; desk2.add(l);
+  });
+  // Slim silver laptop + desk chair
+  const laptop = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.012, 0.22), new THREE.MeshStandardMaterial({ color: 0xcfd4da, metalness: 0.7, roughness: 0.25 }));
+  laptop.position.set(-0.08, 0.76, 0.02); desk2.add(laptop);
+  const dChairSeat = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.036, 0.40, 3, 0.012), new THREE.MeshStandardMaterial({ color: 0xe3dcd0, roughness: 0.85 }));
+  dChairSeat.position.set(0, 0.45, -0.34); desk2.add(dChairSeat);
+  registerMovable('desk2', 'Bedroom 2 · Study Desk', desk2, 0.56, 0.46, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED2 });
+  setItemTransform(furnitureMap.desk2, -1.16, 4.66, 0);
+
+  // Bedroom 2 warm evening light & pendant lantern
+  const b2Light = new THREE.PointLight(0xffbe68, 0, 6.5, 1.6);
+  b2Light.position.set(0.05, y0 + FF_H - 0.52, 3.96); firstFloorGroup.add(b2Light);
+  houseNightLights.push({ light: b2Light, intensity: 2.4 });
+  const b2Lantern = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 18), warmLampMat);
+  b2Lantern.position.set(0.05, y0 + FF_H - 0.46, 3.96); firstFloorGroup.add(b2Lantern);
+}
+
+// ============================================================
+// 6. RECEPTION ROOM HERO FURNITURE BUILDERS
+// ============================================================
+function buildSofa() {
+  const group = new THREE.Group();
+  group.add(createContactShadow(2.12, 1.02, 0.30));
+
+  const fab = createNewLifeFabricPBR(currentSofaColor);
+  const cfg = SOFA_COLORS[currentSofaColor];
+  sofaFabricMat = new THREE.MeshPhysicalMaterial({
+    map: fab.map, bumpMap: fab.bumpMap, bumpScale: 0.008,
+    roughness: 0.90, metalness: 0.0, sheen: 0.55, sheenRoughness: 0.78,
+    sheenColor: new THREE.Color(cfg.sheen), envMapIntensity: 0.26
+  });
+  sofaPipingMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cfg.lo), roughness: 0.85, sheen: 0.4, sheenColor: new THREE.Color(cfg.sheen) });
+  const woodPBR = createWoodPBR(currentSofaLegs, 1.5, 1.5);
+  sofaWoodMat = new THREE.MeshStandardMaterial({ map: woodPBR.map, bumpMap: woodPBR.bumpMap, bumpScale: 0.005, roughness: 0.46, metalness: 0.04, envMapIntensity: 0.52 });
+
+  const cushionW = 1.84;
+  const seatGroup = new THREE.Group();
+  seatGroup.position.set(0, 0.325, 0.08); seatGroup.rotation.x = -0.065;
+  const seatGeo = new RoundedBoxGeometry(cushionW, 0.145, 0.64, 6, 0.042);
+  const sPos = seatGeo.attributes.position;
+  for (let i = 0; i < sPos.count; i++) {
+    const x = sPos.getX(i), y = sPos.getY(i), z = sPos.getZ(i);
+    if (y > 0) {
+      const crown = Math.cos((x / (cushionW * 0.55)) * (Math.PI / 2)) * Math.cos((z / 0.42) * (Math.PI / 2));
+      sPos.setY(i, y + Math.max(0, crown) * 0.014);
+    }
+  }
+  seatGeo.computeVertexNormals();
+  const seatMesh = new THREE.Mesh(seatGeo, sofaFabricMat); seatMesh.castShadow = true; seatMesh.receiveShadow = true;
+  seatGroup.add(seatMesh);
+  const underRail = new THREE.Mesh(new RoundedBoxGeometry(cushionW + 0.04, 0.045, 0.52, 2, 0.008), sofaWoodMat);
+  underRail.position.set(0, -0.088, -0.02); underRail.castShadow = true; seatGroup.add(underRail);
+  group.add(seatGroup);
+
+  const backGroup = new THREE.Group();
+  backGroup.position.set(0, 0.575, -0.275); backGroup.rotation.x = -0.25;
+  const backGeo = new RoundedBoxGeometry(cushionW, 0.49, 0.14, 6, 0.046);
+  const bPos = backGeo.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    const x = bPos.getX(i), y = bPos.getY(i), z = bPos.getZ(i);
+    const arch = Math.cos((x / (cushionW * 0.56)) * (Math.PI / 2));
+    if (z > 0) bPos.setZ(i, z + Math.max(0, arch) * 0.018 * Math.cos((y / 0.30) * (Math.PI / 2)));
+    if (y > 0.14) bPos.setX(i, x * (1 - ((y - 0.14) / 0.11) * 0.016));
+  }
+  backGeo.computeVertexNormals();
+  const backMesh = new THREE.Mesh(backGeo, sofaFabricMat); backMesh.castShadow = true; backMesh.receiveShadow = true;
+  backGroup.add(backMesh);
+  group.add(backGroup);
+
+  const makeRoundedRectPath = (hw, hh, r, toVec) => {
+    const pts = [];
+    [[hw - r, hh - r, 0, Math.PI / 2], [-hw + r, hh - r, Math.PI / 2, Math.PI],
+     [-hw + r, -hh + r, Math.PI, Math.PI * 1.5], [hw - r, -hh + r, Math.PI * 1.5, Math.PI * 2]].forEach(([cx, cy, a0, a1]) => {
+      for (let i = 0; i <= 5; i++) { const a = a0 + (a1 - a0) * (i / 5); pts.push(toVec(cx + Math.cos(a) * r, cy + Math.sin(a) * r)); }
+    });
+    return new THREE.CatmullRomCurve3(pts, true);
+  };
+  const seatPipe = new THREE.Mesh(new THREE.TubeGeometry(makeRoundedRectPath(cushionW / 2 - 0.016, 0.305, 0.042, (u, v) => new THREE.Vector3(u, 0.068, v)), 84, 0.006, 8, true), sofaPipingMat);
+  seatPipe.visible = currentSofaPiping; seatGroup.add(seatPipe); sofaPipingMeshes.push(seatPipe);
+  [0.064, -0.064].forEach(zOff => {
+    const bp = new THREE.Mesh(new THREE.TubeGeometry(makeRoundedRectPath(cushionW / 2 - 0.022, 0.228, 0.046, (u, v) => new THREE.Vector3(u, v, zOff)), 84, 0.006, 8, true), sofaPipingMat);
+    bp.visible = currentSofaPiping; backGroup.add(bp); sofaPipingMeshes.push(bp);
+  });
+
+  const makeWoodStrut = (p1, p2, w, thick) => {
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, dir.length(), thick, 3, 0.006), sofaWoodMat);
+    mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    mesh.castShadow = true; mesh.receiveShadow = true; return mesh;
+  };
+  [-1, 1].forEach(side => {
+    const xInner = side * 0.935, xOuter = side * 0.985;
+    group.add(makeWoodStrut(new THREE.Vector3(xOuter, 0.005, 0.365), new THREE.Vector3(xInner, 0.535, 0.255), 0.044, 0.062));
+    group.add(makeWoodStrut(new THREE.Vector3(xOuter * 0.99, 0.005, -0.395), new THREE.Vector3(xInner, 0.365, 0.215), 0.042, 0.056));
+    group.add(makeWoodStrut(new THREE.Vector3(xInner, 0.265, 0.295), new THREE.Vector3(xInner, 0.215, -0.215), 0.032, 0.044));
+    const armFront = new THREE.Vector3(side * 0.96, 0.555, 0.385), armRear = new THREE.Vector3(side * 0.94, 0.485, -0.285);
+    const armDir = new THREE.Vector3().subVectors(armRear, armFront);
+    const armMesh = new THREE.Mesh(new RoundedBoxGeometry(0.082, 0.026, armDir.length(), 3, 0.009), sofaWoodMat);
+    armMesh.position.copy(armFront).add(armRear).multiplyScalar(0.5);
+    armMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), armDir.clone().normalize());
+    armMesh.castShadow = true; armMesh.receiveShadow = true; group.add(armMesh);
+  });
+
+  const pillow = new THREE.Mesh(
+    new RoundedBoxGeometry(0.36, 0.34, 0.11, 5, 0.048),
+    new THREE.MeshPhysicalMaterial({ color: 0xeae4d7, roughness: 0.92, sheen: 0.45, sheenColor: new THREE.Color(0xfaf6ee) })
+  );
+  pillow.position.set(0.71, 0.51, -0.09); pillow.rotation.set(-0.22, -0.32, 0.14); pillow.castShadow = true; group.add(pillow);
+
+  registerMovable('sofa', 'Retrostar 4-Seater Sofa', group, 1.00, 0.45);
+}
+
+function setSofaColor(colorKey) {
+  if (!SOFA_COLORS[colorKey]) return;
+  currentSofaColor = colorKey;
+  const cfg = SOFA_COLORS[colorKey];
+  if (sofaFabricMat) {
+    const pbr = createNewLifeFabricPBR(colorKey);
+    sofaFabricMat.map = pbr.map; sofaFabricMat.bumpMap = pbr.bumpMap; sofaFabricMat.roughnessMap = pbr.roughnessMap || null;
+    if (cfg.isLeather) {
+      sofaFabricMat.bumpScale = 0.0045; sofaFabricMat.roughness = 0.42; sofaFabricMat.metalness = 0.04;
+      sofaFabricMat.clearcoat = 0.30; sofaFabricMat.clearcoatRoughness = 0.38; sofaFabricMat.sheen = 0.0; sofaFabricMat.envMapIntensity = 0.92;
+    } else {
+      sofaFabricMat.bumpScale = 0.008; sofaFabricMat.roughness = 0.90; sofaFabricMat.metalness = 0.0;
+      sofaFabricMat.clearcoat = 0.0; sofaFabricMat.sheen = 0.55; sofaFabricMat.sheenRoughness = 0.78;
+      sofaFabricMat.sheenColor.set(cfg.sheen); sofaFabricMat.envMapIntensity = 0.26;
+    }
+    sofaFabricMat.needsUpdate = true;
+  }
+  if (sofaPipingMat) {
+    sofaPipingMat.color.set(cfg.isLeather ? '#141518' : cfg.lo);
+    sofaPipingMat.roughness = cfg.isLeather ? 0.34 : 0.85;
+    sofaPipingMat.clearcoat = cfg.isLeather ? 0.32 : 0.0;
+    sofaPipingMat.sheen = cfg.isLeather ? 0.0 : 0.4;
+    sofaPipingMat.sheenColor.set(cfg.sheen); sofaPipingMat.needsUpdate = true;
+  }
+  const lbl = document.getElementById('sofa-color-label');
+  if (lbl) lbl.textContent = cfg.isLeather ? 'Black Leather' : `${cfg.name} · ${cfg.code}`;
+  document.querySelectorAll('.swatch-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.sofa === colorKey));
+}
+
+function setSofaLegs(legKey) {
+  if (!SOFA_LEGS[legKey]) return;
+  currentSofaLegs = legKey;
+  if (sofaWoodMat) {
+    const pbr = createWoodPBR(legKey, 1.5, 1.5);
+    sofaWoodMat.map = pbr.map; sofaWoodMat.bumpMap = pbr.bumpMap; sofaWoodMat.needsUpdate = true;
+  }
+  document.querySelectorAll('.leg-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.legs === legKey));
+}
+
+function setSofaPiping(enabled) {
+  currentSofaPiping = !!enabled;
+  sofaPipingMeshes.forEach(m => { m.visible = currentSofaPiping; });
+  document.querySelectorAll('.piping-btn').forEach(btn => btn.classList.toggle('active', (btn.dataset.piping === 'yes') === currentSofaPiping));
+}
+
+function buildRug() {
+  const group = new THREE.Group();
+  rugGroupRef = group;
+  group.add(createContactShadow(2.22, 1.60, 0.20));
+  const rugPBR = createRugPBR(currentRugStyle);
+  rugMeshMat = new THREE.MeshStandardMaterial({ map: rugPBR.map, bumpMap: rugPBR.bumpMap, bumpScale: 0.015, roughness: 0.96, envMapIntensity: 0.15 });
+  const rugMesh = new THREE.Mesh(new RoundedBoxGeometry(2.14, 0.014, 1.52, 3, 0.005), rugMeshMat);
+  rugMesh.position.y = 0.008; rugMesh.receiveShadow = true; group.add(rugMesh);
+
+  rugFringeMat = new THREE.MeshStandardMaterial({ color: 0xddd4c6, roughness: 0.96, envMapIntensity: 0.12 });
+  const fringeGeo = new THREE.BoxGeometry(0.044, 0.005, 0.014);
+  [-1.092, 1.092].forEach(fx => {
+    for (let fz = -0.72; fz <= 0.721; fz += 0.046) {
+      const t = new THREE.Mesh(fringeGeo, rugFringeMat); t.position.set(fx, 0.004, fz); t.receiveShadow = true;
+      group.add(t); rugFringeMeshes.push(t);
+    }
+  });
+  registerMovable('rug', 'Woven Area Rug', group, 1.09, 0.78, { fixedY: 0, dragPlaneY: 0.01 });
+}
+
+function setRugStyle(style) {
+  currentRugStyle = style;
+  if (rugMeshMat) {
+    const pbr = createRugPBR(style);
+    if (rugMeshMat.map) rugMeshMat.map.dispose();
+    if (rugMeshMat.bumpMap) rugMeshMat.bumpMap.dispose();
+    rugMeshMat.map = pbr.map; rugMeshMat.bumpMap = pbr.bumpMap; rugMeshMat.needsUpdate = true;
+  }
+  const showFringe = style !== 'tatami';
+  if (rugFringeMat) rugFringeMat.color.setHex(style === 'persian' ? 0xd8cec0 : (style === 'berber' ? 0xe5dcd0 : 0xddd4c6));
+  rugFringeMeshes.forEach(m => { m.visible = showFringe; });
+  document.querySelectorAll('.rug-style-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.rug === style));
+}
+
+function buildLazareDiningSet() {
+  const group = new THREE.Group();
+  group.add(createContactShadow(1.88, 1.30, 0.24));
+  const oakPBR = createWoodPBR('oak', 1.4, 1.0);
+  const oakMat = new THREE.MeshStandardMaterial({ map: oakPBR.map, bumpMap: oakPBR.bumpMap, bumpScale: 0.004, roughness: 0.46, metalness: 0.02, envMapIntensity: 0.48 });
+  const seatCordMat = new THREE.MeshStandardMaterial({ color: 0xded4c0, roughness: 0.90 });
+
+  const makeStadiumShape = (len, wid) => {
+    const r = wid / 2, straight = Math.max(0.02, (len - wid) / 2);
+    const s = new THREE.Shape();
+    s.absarc(straight, 0, r, -Math.PI / 2, Math.PI / 2, false);
+    s.absarc(-straight, 0, r, Math.PI / 2, Math.PI * 1.5, false);
+    s.closePath(); return s;
+  };
+  const topGeo = new THREE.ExtrudeGeometry(makeStadiumShape(1.72, 0.86), { depth: 0.024, bevelEnabled: true, bevelThickness: 0.007, bevelSize: 0.010, bevelSegments: 5, curveSegments: 36 });
+  topGeo.rotateX(Math.PI / 2);
+  const uv = topGeo.attributes.uv, pos = topGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + 0.9) * 0.58, (pos.getZ(i) + 0.45) * 0.95);
+  uv.needsUpdate = true;
+
+  const top = new THREE.Mesh(topGeo, oakMat); top.position.y = 0.752; top.castShadow = true; top.receiveShadow = true; group.add(top);
+  const apronGeo = new THREE.ExtrudeGeometry(makeStadiumShape(1.38, 0.58), { depth: 0.048, bevelEnabled: false, curveSegments: 24 });
+  apronGeo.rotateX(Math.PI / 2);
+  const apron = new THREE.Mesh(apronGeo, oakMat); apron.position.y = 0.725; group.add(apron);
+
+  const legGeo = new THREE.CylinderGeometry(0.025, 0.016, 0.735, 16);
+  [[-0.56, -0.26], [0.56, -0.26], [-0.56, 0.26], [0.56, 0.26]].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(legGeo, oakMat); leg.position.set(lx, 0.365, lz);
+    leg.rotation.z = lx > 0 ? 0.08 : -0.08; leg.rotation.x = lz > 0 ? -0.06 : 0.06;
+    leg.castShadow = true; leg.receiveShadow = true; group.add(leg);
+  });
+
+  const bowl = new THREE.Mesh(new THREE.LatheGeometry([
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.08, 0), new THREE.Vector2(0.13, 0.05),
+    new THREE.Vector2(0.135, 0.08), new THREE.Vector2(0.12, 0.08), new THREE.Vector2(0.07, 0.015), new THREE.Vector2(0, 0.015)
+  ], 24), new THREE.MeshStandardMaterial({ color: 0xeae5db, roughness: 0.55 }));
+  bowl.position.set(-0.08, 0.759, 0.02); bowl.castShadow = true; group.add(bowl);
+  const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.05, 0.18, 18), new THREE.MeshStandardMaterial({ color: 0x5c6958, roughness: 0.42 }));
+  vase.position.set(0.14, 0.85, -0.04); vase.castShadow = true; group.add(vase);
+
+  diningChairsGroup = new THREE.Group();
+  const makeChair = (x, z, rotY) => {
+    const ch = new THREE.Group(); ch.position.set(x, 0, z); ch.rotation.y = rotY;
+    const seat = new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.034, 0.41, 3, 0.01), seatCordMat);
+    seat.position.y = 0.45; seat.castShadow = true; seat.receiveShadow = true; ch.add(seat);
+    const cLegGeo = new THREE.CylinderGeometry(0.014, 0.010, 0.45, 10);
+    [[-0.18, 0.16], [0.18, 0.16], [-0.18, -0.16], [0.18, -0.16]].forEach(([cx, cz]) => {
+      const l = new THREE.Mesh(cLegGeo, oakMat); l.position.set(cx, 0.225, cz); l.castShadow = true; ch.add(l);
+    });
+    [-0.18, 0.18].forEach(cx => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.35, 10), oakMat);
+      post.position.set(cx, 0.615, -0.18); post.rotation.x = -0.10; post.castShadow = true; ch.add(post);
+    });
+    const yStem = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.18, 10), oakMat);
+    yStem.position.set(0, 0.54, -0.195); yStem.rotation.x = -0.12; ch.add(yStem);
+    [-1, 1].forEach(s => {
+      const yArm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.19, 10), oakMat);
+      yArm.position.set(s * 0.046, 0.695, -0.21); yArm.rotation.z = -s * 0.46; yArm.rotation.x = -0.12; ch.add(yArm);
+    });
+    const backArc = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.015, 10, 24, Math.PI), oakMat);
+    backArc.rotation.x = Math.PI / 2; backArc.rotation.z = Math.PI; backArc.position.set(0, 0.775, -0.02); backArc.castShadow = true; ch.add(backArc);
+    return ch;
+  };
+  diningChairsGroup.add(makeChair(-0.38, -0.52, 0), makeChair(0.38, -0.52, 0), makeChair(-0.38, 0.52, Math.PI), makeChair(0.38, 0.52, Math.PI));
+  group.add(diningChairsGroup);
+  registerMovable('dining', 'Lazare Oval Dining Set', group, 0.87, 0.66);
+}
+
+// UTIL Plié Sideboard Extension — Brushed Aluminium (180 × 35 × 83 cm, legless open folded sheet metal)
+function buildPlieSideboard() {
+  const group = new THREE.Group();
+  group.add(createContactShadow(1.88, 0.44, 0.24));
+  const steelPBR = createBrushedSteelPBR();
+  sideboardSteelMat = new THREE.MeshPhysicalMaterial({
+    map: steelPBR.map, roughnessMap: steelPBR.roughnessMap, color: 0xeff2f5,
+    metalness: 0.64, roughness: 0.26, clearcoat: 0.22, clearcoatRoughness: 0.28, envMapIntensity: 1.72
+  });
+  const innerShadeMat = new THREE.MeshStandardMaterial({ map: steelPBR.map, color: 0xdcdfe3, metalness: 0.60, roughness: 0.32, envMapIntensity: 1.4 });
+  const glideMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1f, roughness: 0.85 });
+  const screwMat = new THREE.MeshStandardMaterial({ color: 0x9aa2ab, metalness: 0.85, roughness: 0.25 });
+
+  const W = 1.80, D = 0.35, H = 0.83, sheetT = 0.006, flangeH = 0.026, glideH = 0.007;
+  const baseShadow = new THREE.Mesh(new THREE.BoxGeometry(W - 0.03, glideH, D - 0.04), glideMat);
+  baseShadow.position.set(0, glideH / 2, 0); group.add(baseShadow);
+
+  const addVP = (xPos, thick = 0.008) => {
+    const p = new THREE.Mesh(new RoundedBoxGeometry(thick, H - glideH, D, 2, 0.002), sideboardSteelMat);
+    p.position.set(xPos, glideH + (H - glideH) / 2, 0); p.castShadow = true; p.receiveShadow = true; group.add(p);
+  };
+  addVP(-W / 2 + 0.004, 0.008); addVP(W / 2 - 0.004, 0.008); addVP(-0.005, 0.007); addVP(0.005, 0.007);
+
+  const bayW = W / 2 - 0.014;
+  [0.036, 0.416, 0.804].forEach(topY => {
+    [-W / 4, W / 4].forEach(bx => {
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(bayW, sheetT, D - 0.004), sideboardSteelMat);
+      deck.position.set(bx, topY - sheetT / 2, 0); deck.castShadow = true; deck.receiveShadow = true; group.add(deck);
+      [-D / 2 + sheetT / 2, D / 2 - sheetT / 2].forEach(fz => {
+        const lip = new THREE.Mesh(new THREE.BoxGeometry(bayW, flangeH, sheetT), innerShadeMat);
+        lip.position.set(bx, topY - flangeH / 2, fz); lip.castShadow = true; lip.receiveShadow = true; group.add(lip);
+      });
+    });
+    [-W / 2 - 0.0005, W / 2 + 0.0005].forEach(ex => {
+      [-D / 2 + 0.055, D / 2 - 0.055].forEach(ez => {
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.002, 10), screwMat);
+        bolt.rotation.z = Math.PI / 2; bolt.position.set(ex, topY - 0.012, ez); group.add(bolt);
+      });
+    });
+  });
+
+  const topY = 0.804;
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, metalness: 0.78, roughness: 0.14, envMapIntensity: 1.8 });
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.18, 20), chromeMat);
+  lampBase.position.set(-0.56, topY + 0.09, 0); lampBase.castShadow = true; group.add(lampBase);
+  const lampShade = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), chromeMat);
+  lampShade.position.set(-0.56, topY + 0.18, 0); lampShade.castShadow = true; group.add(lampShade);
+
+  sideboardBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff3dd, emissive: 0xffb352, emissiveIntensity: 0.0, roughness: 0.3 });
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 12), sideboardBulbMat);
+  bulb.position.set(-0.56, topY + 0.15, 0); group.add(bulb);
+  sideboardLampLight = new THREE.PointLight(0xffb55a, 0, 4.2, 1.8); sideboardLampLight.position.set(-0.56, topY + 0.13, 0); group.add(sideboardLampLight);
+  sideboardSpotLight = new THREE.SpotLight(0xffb85e, 0, 2.8, 0.95, 0.85, 1.6);
+  sideboardSpotLight.position.set(-0.56, topY + 0.16, 0); sideboardSpotLight.target.position.set(-0.56, 0, 0.05);
+  group.add(sideboardSpotLight); group.add(sideboardSpotLight.target);
+  addNightGlowSprite(group, -0.56, topY + 0.15, 0, 0.42);
+
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.028, 0.19), new THREE.MeshStandardMaterial({ color: 0x3b4958, roughness: 0.8 }));
+  b1.position.set(0.45, topY + 0.014, 0.01); b1.rotation.y = 0.08; b1.castShadow = true; group.add(b1);
+  [0x2c363f, 0xd9cfc0, 0x7c4d3a, 0x3c5244, 0xe8e2d5, 0x1e2226].forEach((hex, idx) => {
+    const bh = 0.21 + (idx % 3) * 0.024;
+    const bk = new THREE.Mesh(new THREE.BoxGeometry(0.024, bh, 0.17), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.82 }));
+    bk.position.set(-0.74 + idx * 0.027, 0.416 + bh / 2, 0); bk.castShadow = true; group.add(bk);
+  });
+  const midVase = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.068, 0.22, 20), new THREE.MeshStandardMaterial({ color: 0xded6c8, roughness: 0.65 }));
+  midVase.position.set(0.32, 0.416 + 0.11, 0); midVase.castShadow = true; group.add(midVase);
+  [0, 1, 2].forEach(i => {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.26 - i * 0.02, 0.028, 0.21), new THREE.MeshStandardMaterial({ color: [0x26292d, 0xcabca8, 0x4b5c6b][i], roughness: 0.82 }));
+    st.position.set(0.55, 0.036 + 0.014 + i * 0.028, 0); st.rotation.y = (i - 1) * 0.04; st.castShadow = true; group.add(st);
+  });
+  const lowVessel = new THREE.Mesh(new THREE.SphereGeometry(0.095, 20, 14), new THREE.MeshStandardMaterial({ color: 0x33383d, roughness: 0.55 }));
+  lowVessel.scale.set(1.1, 0.72, 1.1); lowVessel.position.set(-0.32, 0.036 + 0.068, 0); lowVessel.castShadow = true; group.add(lowVessel);
+
+  registerMovable('sideboard', 'UTIL Plié Sideboard (180 cm)', group, 0.90, 0.18);
+}
+
+function buildSkruvbyCabinet() {
+  const group = new THREE.Group();
+  group.add(createContactShadow(0.76, 0.44, 0.26));
+  const cabMat = new THREE.MeshStandardMaterial({ color: 0x26323e, roughness: 0.62, envMapIntensity: 0.35 });
+  const topMat = new THREE.MeshStandardMaterial({ map: createWoodPBR('oak', 1.2, 1.0).map, roughness: 0.48 });
+  const knobMat = new THREE.MeshStandardMaterial({ color: 0x1b1e22, metalness: 0.6, roughness: 0.4 });
+  const body = new THREE.Mesh(new RoundedBoxGeometry(0.70, 0.86, 0.36, 2, 0.006), cabMat);
+  body.position.y = 0.43; body.castShadow = true; body.receiveShadow = true; group.add(body);
+  const top = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.032, 0.38, 3, 0.006), topMat);
+  top.position.y = 0.876; top.castShadow = true; top.receiveShadow = true; group.add(top);
+  [-0.165, 0.165].forEach(dx => {
+    const panel = new THREE.Mesh(new RoundedBoxGeometry(0.31, 0.70, 0.016, 2, 0.004), cabMat);
+    panel.position.set(dx, 0.46, 0.18); group.add(panel);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.013, 12, 10), knobMat);
+    knob.position.set(dx > 0 ? 0.038 : -0.038, 0.56, 0.198); group.add(knob);
+  });
+  const vessel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.072, 0.22, 18), new THREE.MeshStandardMaterial({ color: 0xd9cfc0, roughness: 0.72 }));
+  vessel.position.set(-0.14, 1.00, -0.02); vessel.castShadow = true; group.add(vessel);
+  registerMovable('skruvby', 'SKRUVBY Cabinet', group, 0.37, 0.20);
+}
+
+function buildTVConsole() {
+  const group = new THREE.Group();
+  group.add(createContactShadow(1.62, 0.46, 0.28));
+  const walPBR = createWoodPBR('walnut', 2.2, 1.2);
+  const woodMat = new THREE.MeshStandardMaterial({ map: walPBR.map, bumpMap: walPBR.bumpMap, bumpScale: 0.004, roughness: 0.48, envMapIntensity: 0.45 });
+  const body = new THREE.Mesh(new RoundedBoxGeometry(1.54, 0.34, 0.38, 3, 0.008), woodMat);
+  body.position.y = 0.31; body.castShadow = true; body.receiveShadow = true; group.add(body);
+  const backing = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.28, 0.01), new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.9 }));
+  backing.position.set(0, 0.31, 0.188); group.add(backing);
+  const slatGeo = new THREE.BoxGeometry(0.016, 0.28, 0.012);
+  for (let sx = -0.71; sx <= 0.711; sx += 0.032) {
+    const slat = new THREE.Mesh(slatGeo, woodMat); slat.position.set(sx, 0.31, 0.194); group.add(slat);
+  }
+  const legGeo = new THREE.CylinderGeometry(0.016, 0.011, 0.15, 10);
+  [[-0.66, -0.13], [0.66, -0.13], [-0.66, 0.13], [0.66, 0.13]].forEach(([lx, lz]) => {
+    const l = new THREE.Mesh(legGeo, woodMat); l.position.set(lx, 0.075, lz); l.castShadow = true; group.add(l);
+  });
+  const bezelMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.35, metalness: 0.4 });
+  const screenMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0e12, roughness: 0.08, metalness: 0.15, clearcoat: 0.9, clearcoatRoughness: 0.06, envMapIntensity: 1.35 });
+  group.add(place(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.014, 0.20), bezelMat), -0.08, 0.487, -0.02));
+  group.add(place(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.03), bezelMat), -0.08, 0.54, -0.04));
+  const tvFrame = new THREE.Mesh(new RoundedBoxGeometry(1.18, 0.67, 0.022, 2, 0.004), bezelMat);
+  tvFrame.position.set(-0.08, 0.88, -0.02); tvFrame.castShadow = true; group.add(tvFrame);
+  const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.64), screenMat);
+  tvScreen.position.set(-0.08, 0.88, -0.008); group.add(tvScreen);
+
+  const lampFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.050, 0.03, 18), new THREE.MeshStandardMaterial({ color: 0xc2a15f, metalness: 0.8, roughness: 0.3 }));
+  lampFoot.position.set(0.62, 0.495, 0.02); group.add(lampFoot);
+  consoleBulbMat = new THREE.MeshStandardMaterial({ color: 0xf7f1e6, emissive: 0xffb355, emissiveIntensity: 0.0, roughness: 0.45 });
+  const globe = new THREE.Mesh(new THREE.SphereGeometry(0.082, 22, 18), consoleBulbMat);
+  globe.position.set(0.62, 0.582, 0.02); globe.castShadow = true; group.add(globe);
+  consoleLampLight = new THREE.PointLight(0xffb55a, 0, 3.6, 1.8); consoleLampLight.position.set(0.62, 0.60, 0.05); group.add(consoleLampLight);
+  addNightGlowSprite(group, 0.62, 0.59, 0.02, 0.38);
+
+  registerMovable('tvconsole', 'TV Console & OLED TV', group, 0.78, 0.21);
+}
+
+function buildAcrylicCoffeeTable() {
+  const group = new THREE.Group();
+  group.add(createContactShadow(1.06, 0.60, 0.14));
+  const acrylicMat = new THREE.MeshPhysicalMaterial({ color: 0xf4f8fa, transmission: 0.88, opacity: 1, transparent: true, roughness: 0.05, ior: 1.49, thickness: 0.032, reflectivity: 0.9, envMapIntensity: 1.45 });
+  const top = new THREE.Mesh(new RoundedBoxGeometry(1.00, 0.020, 0.54, 3, 0.008), acrylicMat);
+  top.position.y = 0.34; top.receiveShadow = true; group.add(top);
+  [-0.49, 0.49].forEach(lx => { const leg = new THREE.Mesh(new RoundedBoxGeometry(0.020, 0.34, 0.54, 3, 0.006), acrylicMat); leg.position.set(lx, 0.17, 0); group.add(leg); });
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.026, 0.21), new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.82 }));
+  b1.position.set(-0.17, 0.363, 0.04); b1.rotation.y = 0.12; b1.castShadow = true; group.add(b1);
+  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.022, 0.17), new THREE.MeshStandardMaterial({ color: 0x7b563c, roughness: 0.85 }));
+  b2.position.set(-0.16, 0.387, 0.04); b2.rotation.y = -0.06; b2.castShadow = true; group.add(b2);
+  const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.012, 24), new THREE.MeshStandardMaterial({ color: 0xd8cec0, roughness: 0.72 }));
+  tray.position.set(0.21, 0.356, -0.04); tray.castShadow = true; group.add(tray);
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.029, 0.070, 16), new THREE.MeshStandardMaterial({ color: 0x2d3338, roughness: 0.45 }));
+  cup.position.set(0.21, 0.397, -0.04); cup.castShadow = true; group.add(cup);
+  registerMovable('coffeetable', 'Acrylic Coffee Table', group, 0.51, 0.28);
+}
+
+// Sternzeit Design Retrostar Chair — "Queen's Gambit" Edition (62 × 80 × 80 cm)
+function createQueensGambitPBR() {
+  const size = 1024;
+  const cCol = document.createElement('canvas'), cBmp = document.createElement('canvas');
+  cCol.width = cBmp.width = size; cCol.height = cBmp.height = size;
+  const ctxC = cCol.getContext('2d'), ctxB = cBmp.getContext('2d');
+  ctxC.fillStyle = '#d3c2b8'; ctxC.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#808080'; ctxB.fillRect(0, 0, size, size);
+
+  const cols = 6, rows = 9, cellW = size / cols, rowH = size / rows, fanR = cellW * 0.64;
+  const drawFan = (cx, cy, isDark) => {
+    ctxC.save();
+    const startA = -Math.PI * 0.96, endA = -Math.PI * 0.04;
+    ctxC.beginPath(); ctxC.moveTo(cx, cy + fanR * 0.08);
+    ctxC.arc(cx, cy - fanR * 0.08, fanR * 0.96, startA, endA, false); ctxC.closePath();
+    const grad = ctxC.createRadialGradient(cx, cy + 2, fanR * 0.04, cx, cy - fanR * 0.16, fanR * 1.02);
+    if (isDark) {
+      grad.addColorStop(0.00, '#e3c786'); grad.addColorStop(0.24, '#7d7863'); grad.addColorStop(0.46, '#323a3c'); grad.addColorStop(1.00, '#232a2c');
+    } else {
+      grad.addColorStop(0.00, '#efe1cf'); grad.addColorStop(0.26, '#d8c2ba'); grad.addColorStop(0.60, '#bfa3a5'); grad.addColorStop(1.00, '#ab8d91');
+    }
+    ctxC.fillStyle = grad; ctxC.fill();
+    ctxC.strokeStyle = isDark ? 'rgba(242,234,222,0.88)' : 'rgba(246,240,232,0.90)'; ctxC.lineWidth = 3.0; ctxC.stroke();
+    ctxC.clip();
+    ctxC.strokeStyle = isDark ? 'rgba(240,232,218,0.78)' : 'rgba(248,243,236,0.80)'; ctxC.lineWidth = 2.1;
+    for (let i = 0; i <= 13; i++) {
+      const a = startA + (endA - startA) * (i / 13);
+      ctxC.beginPath(); ctxC.moveTo(cx, cy + fanR * 0.10); ctxC.lineTo(cx + Math.cos(a) * fanR * 1.08, cy - fanR * 0.08 + Math.sin(a) * fanR * 1.08); ctxC.stroke();
+    }
+    ctxC.restore();
+  };
+  for (let r = -2; r <= rows + 2; r++) {
+    const ox = (r % 2 === 0) ? 0 : cellW * 0.5;
+    for (let c = -1; c <= cols + 1; c++) drawFan(c * cellW + ox, r * rowH + rowH * 0.78, ((c + r) % 2 === 0));
+  }
+  for (let y = 0; y < size; y += 3) {
+    ctxC.fillStyle = (y % 6 === 0) ? 'rgba(255,250,244,0.05)' : 'rgba(30,26,24,0.055)'; ctxC.fillRect(0, y, size, 1);
+    ctxB.fillStyle = (y % 6 === 0) ? 'rgba(210,210,210,0.25)' : 'rgba(70,70,70,0.25)'; ctxB.fillRect(0, y, size, 1);
+  }
+  const map = new THREE.CanvasTexture(cCol); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(0.95, 0.95); map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cBmp); bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping; bumpMap.repeat.set(0.95, 0.95);
+  return { map, bumpMap };
+}
+
+function buildQueensGambitChair() {
+  const group = new THREE.Group();
+  group.add(createContactShadow(0.76, 0.88, 0.26));
+  const qgPBR = createQueensGambitPBR();
+  const qgMat = new THREE.MeshPhysicalMaterial({ map: qgPBR.map, bumpMap: qgPBR.bumpMap, bumpScale: 0.005, roughness: 0.80, sheen: 0.45, sheenRoughness: 0.68, sheenColor: new THREE.Color('#eee3d8'), envMapIntensity: 0.32 });
+  const wPBR = createWoodPBR('walnut', 1.4, 1.4);
+  const chairWoodMat = new THREE.MeshStandardMaterial({ map: wPBR.map, bumpMap: wPBR.bumpMap, bumpScale: 0.005, roughness: 0.44, metalness: 0.04, envMapIntensity: 0.54 });
+
+  const cushionW = 0.50;
+  const seatGroup = new THREE.Group(); seatGroup.position.set(0, 0.33, 0.06); seatGroup.rotation.x = -0.075;
+  const seatGeo = new RoundedBoxGeometry(cushionW, 0.14, 0.54, 6, 0.038);
+  const sPos = seatGeo.attributes.position;
+  for (let i = 0; i < sPos.count; i++) {
+    const x = sPos.getX(i), y = sPos.getY(i), z = sPos.getZ(i);
+    if (y > 0) sPos.setY(i, y + Math.max(0, Math.cos((x / (cushionW * 0.56)) * (Math.PI / 2)) * Math.cos((z / 0.36) * (Math.PI / 2))) * 0.013);
+  }
+  seatGeo.computeVertexNormals();
+  const seatMesh = new THREE.Mesh(seatGeo, qgMat); seatMesh.castShadow = true; seatMesh.receiveShadow = true; seatGroup.add(seatMesh);
+  const underRail = new THREE.Mesh(new RoundedBoxGeometry(cushionW + 0.03, 0.036, 0.44, 2, 0.007), chairWoodMat);
+  underRail.position.set(0, -0.082, -0.02); underRail.castShadow = true; seatGroup.add(underRail); group.add(seatGroup);
+
+  const backGroup = new THREE.Group(); backGroup.position.set(0, 0.575, -0.245); backGroup.rotation.x = -0.26;
+  const backGeo = new RoundedBoxGeometry(cushionW, 0.47, 0.13, 6, 0.042);
+  const bPos = backGeo.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    const x = bPos.getX(i), y = bPos.getY(i), z = bPos.getZ(i);
+    if (z > 0) bPos.setZ(i, z + Math.max(0, Math.cos((x / (cushionW * 0.58)) * (Math.PI / 2))) * 0.015 * Math.cos((y / 0.28) * (Math.PI / 2)));
+    if (y > 0.13) bPos.setX(i, x * (1 - ((y - 0.13) / 0.105) * 0.03));
+  }
+  backGeo.computeVertexNormals();
+  const backMesh = new THREE.Mesh(backGeo, qgMat); backMesh.castShadow = true; backMesh.receiveShadow = true; backGroup.add(backMesh); group.add(backGroup);
+
+  const makeStrut = (p1, p2, w, thick) => {
+    const dir = new THREE.Vector3().subVectors(p2, p1);
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, dir.length(), thick, 3, 0.005), chairWoodMat);
+    mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    mesh.castShadow = true; mesh.receiveShadow = true; return mesh;
+  };
+  [-1, 1].forEach(side => {
+    const xIn = side * 0.275, xOut = side * 0.305;
+    const rearFoot = new THREE.Vector3(xOut, 0.005, -0.34), armTip = new THREE.Vector3(xOut * 0.96, 0.555, 0.31);
+    const frontFoot = new THREE.Vector3(xOut, 0.005, 0.29), rearJoin = new THREE.Vector3(xIn, 0.465, -0.23);
+    group.add(makeStrut(rearFoot, armTip, 0.034, 0.048), makeStrut(frontFoot, rearJoin, 0.034, 0.048));
+    const armRear = new THREE.Vector3(xIn, 0.470, -0.235), armDir = new THREE.Vector3().subVectors(armRear, armTip);
+    const armMesh = new THREE.Mesh(new RoundedBoxGeometry(0.056, 0.022, armDir.length(), 3, 0.007), chairWoodMat);
+    armMesh.position.copy(armTip).add(armRear).multiplyScalar(0.5);
+    armMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), armDir.clone().normalize());
+    armMesh.castShadow = true; armMesh.receiveShadow = true; group.add(armMesh);
+  });
+  registerMovable('chair', "Retrostar Chair · Queen's Gambit", group, 0.32, 0.41);
+}
+
+function buildSideTableWithPHLamp() {
+  const group = new THREE.Group();
+  group.add(createContactShadow(0.50, 0.50, 0.24));
+  const tableMat = new THREE.MeshStandardMaterial({ map: createWoodPBR('oak', 1, 1).map, roughness: 0.46 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e5e8, metalness: 0.92, roughness: 0.16, envMapIntensity: 1.35 });
+  const opalMat = new THREE.MeshPhysicalMaterial({ color: 0xfbf8f0, roughness: 0.18, transmission: 0.45, thickness: 0.02, emissive: 0xffb34e, emissiveIntensity: 0.0 });
+
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.026, 28), tableMat); top.position.y = 0.49; top.castShadow = true; top.receiveShadow = true; group.add(top);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.068, 0.47, 20), tableMat); stem.position.y = 0.24; stem.castShadow = true; group.add(stem);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.022, 24), tableMat); base.position.y = 0.011; base.castShadow = true; group.add(base);
+  group.add(place(new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.074, 0.018, 22), chromeMat), 0, 0.512, 0));
+  group.add(place(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.010, 0.34, 12), chromeMat), 0, 0.68, 0));
+  const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), opalMat); s1.position.y = 0.77; s1.scale.y = 0.62; s1.castShadow = true; group.add(s1);
+  group.add(place(new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.108, 0.050, 24, 1, true), opalMat), 0, 0.785, 0));
+  group.add(place(new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.074, 0.056, 24, 1, true), opalMat), 0, 0.742, 0));
+
+  phBulbMat = opalMat;
+  phLight = new THREE.PointLight(0xffb65a, 0, 5.2, 1.7); phLight.position.set(0, 0.76, 0); group.add(phLight);
+  phSpotLight = new THREE.SpotLight(0xffbc68, 0, 3.2, 1.05, 0.85, 1.5); phSpotLight.position.set(0, 0.80, 0); phSpotLight.target.position.set(0, 0, 0);
+  group.add(phSpotLight); group.add(phSpotLight.target);
+  addNightGlowSprite(group, 0, 0.78, 0, 0.50);
+  registerMovable('sidetable', 'Side Table & PH Lamp', group, 0.23, 0.23);
+}
+
+function buildPendantLights() {
+  const washiTex = createWashiPaperTexture();
+  const cordMat = new THREE.MeshStandardMaterial({ color: 0xedece7, roughness: 0.6 });
+  const makePendant = (id, label, radius, cordLen, shadowRes) => {
+    const group = new THREE.Group();
+    const roseHolder = new THREE.Group(); group.add(roseHolder); pendantRoseHolders.push(roseHolder);
+    group.add(place(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.022, 18), cordMat), 0, -0.042, 0));
+    group.add(place(new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, cordLen, 8), cordMat), 0, -0.042 - cordLen / 2, 0));
+    const lanternY = -(0.042 + cordLen + radius * 0.68);
+    const lanternMat = new THREE.MeshStandardMaterial({ map: washiTex, color: 0xf4eee0, emissive: 0xffb34e, emissiveMap: washiTex, emissiveIntensity: 0.0, roughness: 0.88 });
+    paperLanternMats.push(lanternMat);
+    const sphere = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 24), lanternMat); sphere.scale.set(1.06, 0.92, 1.06); sphere.position.y = lanternY; group.add(sphere);
+
+    const pLight = new THREE.PointLight(0xffb85c, 0, 10.0, 1.6); pLight.position.set(0, lanternY, 0);
+    pLight.castShadow = true; pLight.shadow.mapSize.width = shadowRes; pLight.shadow.mapSize.height = shadowRes; pLight.shadow.bias = -0.001; pLight.shadow.radius = 4.0;
+    group.add(pLight); pendantLights.push(pLight);
+    const upLight = new THREE.PointLight(0xffa846, 0, 3.8, 1.8); upLight.position.set(0, -0.22, 0); group.add(upLight); pendantUpLights.push(upLight);
+    addNightGlowSprite(group, 0, lanternY, 0, radius * 4.5);
+
+    registerMovable(id, label, group, radius + 0.04, radius + 0.04, { isCeiling: true, fixedY: GF_H, dragPlaneY: GF_H + lanternY });
+  };
+  makePendant('pendant1', 'Akari Pendant 1 (Lounge)', 0.235, 0.34, 1024);
+  makePendant('pendant2', 'Akari Pendant 2 (Dining)', 0.22, 0.38, 512);
+}
+
+function createArtworkTexture(kind) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 640;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f2ede3'; ctx.fillRect(0, 0, 512, 640);
+  if (kind === 'bauhaus1') {
+    ctx.fillStyle = '#25394d'; ctx.beginPath(); ctx.arc(256, 260, 130, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c9884c'; ctx.fillRect(110, 340, 290, 150);
+    ctx.fillStyle = '#1b1d1f'; ctx.beginPath(); ctx.arc(320, 415, 58, 0, Math.PI * 2); ctx.fill();
+  } else if (kind === 'bauhaus2') {
+    ctx.fillStyle = '#334d3e'; ctx.beginPath(); ctx.moveTo(110, 510); ctx.lineTo(256, 140); ctx.lineTo(402, 510); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d7b25a'; ctx.beginPath(); ctx.arc(256, 220, 62, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#1e1c1a'; ctx.lineWidth = 8; ctx.strokeRect(86, 96, 340, 448);
+  } else if (kind === 'lineart') {
+    ctx.strokeStyle = '#262421'; ctx.lineWidth = 10; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(140, 500); ctx.bezierCurveTo(130, 320, 360, 360, 340, 190); ctx.bezierCurveTo(325, 110, 200, 130, 210, 240); ctx.bezierCurveTo(220, 350, 370, 440, 350, 520); ctx.stroke();
+    ctx.fillStyle = '#b9694c'; ctx.beginPath(); ctx.arc(190, 200, 48, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#ebe4d8'; ctx.fillRect(0, 0, 512, 640);
+    ctx.fillStyle = '#c5b8a4'; ctx.fillRect(36, 44, 440, 260);
+    ctx.fillStyle = '#2c3d35'; ctx.beginPath(); ctx.arc(215, 345, 155, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#b88442'; ctx.fillRect(255, 290, 195, 275);
+    ctx.fillStyle = '#f2ede3'; ctx.beginPath(); ctx.arc(320, 250, 64, 0, Math.PI * 2); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function buildArtworks() {
+  const frameOak = new THREE.MeshStandardMaterial({ map: createWoodPBR('oak', 1, 1).map, roughness: 0.48 });
+  const frameBlack = new THREE.MeshStandardMaterial({ color: 0x1d1e20, roughness: 0.42 });
+  const matBoard = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.9 });
+  const makePrint = (w, h, kind, fm) => {
+    const f = new THREE.Group(), b = 0.022, d = 0.032;
+    [[w, b, 0, h / 2 - b / 2], [w, b, 0, -h / 2 + b / 2], [b, h, -w / 2 + b / 2, 0], [b, h, w / 2 - b / 2, 0]].forEach(([bw, bh, x, y]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, d), fm); m.position.set(x, y, d / 2); m.castShadow = true; f.add(m);
+    });
+    f.add(place(new THREE.Mesh(new THREE.BoxGeometry(w - b * 1.5, h - b * 1.5, 0.012), matBoard), 0, 0, 0.012));
+    f.add(place(new THREE.Mesh(new THREE.PlaneGeometry(w - b * 4.2, h - b * 4.2), new THREE.MeshStandardMaterial({ map: createArtworkTexture(kind), roughness: 0.78 })), 0, 0, 0.019));
+    return f;
+  };
+  const gallery = new THREE.Group();
+  const p1 = makePrint(0.44, 0.60, 'bauhaus1', frameOak); p1.position.set(-0.50, 0, 0);
+  const p2 = makePrint(0.48, 0.66, 'lineart', frameBlack); p2.position.set(0, 0.02, 0);
+  const p3 = makePrint(0.44, 0.60, 'bauhaus2', frameOak); p3.position.set(0.50, 0, 0);
+  gallery.add(p1, p2, p3);
+  registerMovable('gallery', 'Gallery Wall Trio', gallery, 0.74, 0.03, { isWall: true, fixedY: 1.54, artHeight: 0.68 });
+
+  const largeArt = new THREE.Group();
+  largeArt.add(makePrint(0.88, 1.08, 'abstract', frameOak));
+  registerMovable('largeart', 'Large Abstract Canvas', largeArt, 0.45, 0.03, { isWall: true, fixedY: 1.54, artHeight: 1.10 });
+}
+
+function buildPlants() {
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x33261b, roughness: 0.96 });
+  const makePlant = (id, label, potColor, height, leafColor, leafCount, potR) => {
+    const group = new THREE.Group();
+    group.add(createContactShadow(potR * 2.8, potR * 2.8, 0.22));
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(potR, potR * 0.76, potR * 2.1, 20), new THREE.MeshStandardMaterial({ color: potColor, roughness: 0.78 }));
+    pot.position.y = potR * 1.05; pot.castShadow = true; pot.receiveShadow = true; group.add(pot);
+    group.add(place(new THREE.Mesh(new THREE.CylinderGeometry(potR * 0.92, potR * 0.92, 0.02, 18), soilMat), 0, potR * 2.02, 0));
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x564636, roughness: 0.9 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: leafColor, roughness: 0.55, side: THREE.DoubleSide });
+    for (let t = 0; t < 3; t++) {
+      const ang = (t / 3) * Math.PI * 2 + 0.4, h = height * (0.72 + (t % 2) * 0.25);
+      const tx = Math.cos(ang) * (0.09 + t * 0.028), tz = Math.sin(ang) * (0.09 + t * 0.028);
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, potR * 1.9, 0), new THREE.Vector3(tx * 0.5, potR * 1.9 + h * 0.55, tz * 0.5), new THREE.Vector3(tx, potR * 1.9 + h, tz));
+      const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.010, 7, false), stemMat); stem.castShadow = true; group.add(stem);
+      const per = Math.floor(leafCount / 3);
+      for (let i = 0; i < per; i++) {
+        const u = 0.32 + (i / per) * 0.68, pt = curve.getPoint(u);
+        const lg = new THREE.SphereGeometry(0.08 + (1 - u) * 0.036, 8, 6); lg.scale(0.55, 0.14, 1.5);
+        const leaf = new THREE.Mesh(lg, leafMat); const la = i * 2.39996 + t;
+        leaf.position.set(pt.x + Math.cos(la) * 0.065, pt.y, pt.z + Math.sin(la) * 0.065);
+        leaf.rotation.set(0.32 + (i % 3) * 0.14, -la + Math.PI / 2, (i % 2 ? 0.18 : -0.18));
+        leaf.castShadow = true; group.add(leaf);
+      }
+    }
+    registerMovable(id, label, group, potR + 0.11, potR + 0.11);
+  };
+  makePlant('plant1', 'Olive Tree (Planter)', 0xc9b9a3, 1.24, 0x5c7254, 39, 0.16);
+  makePlant('plant2', 'Ficus Tree (Terracotta)', 0xb56b4d, 1.02, 0x3b593c, 33, 0.14);
+  makePlant('plant3', 'Monstera Plant', 0xdad6cd, 0.70, 0x315239, 27, 0.13);
+}
+
+// ============================================================
+// 7. FLOOR VISIBILITY, LIGHTING, CAMERA & LAYOUT PRESETS
+// ============================================================
+function setFloorMode(mode, skipBadge = false) {
+  activeFloor = mode;
+  selectFurniture(null);
+
+  if (mode === 'ground') {
+    groundFloorGroup.visible = true;
+    groundFurnGroup.visible = true;
+    firstFloorGroup.visible = false;
+    firstFurnGroup.visible = false;
+    document.getElementById('floor-badge').textContent = 'Ground · 32.9 m²';
+  } else if (mode === 'first') {
+    groundFloorGroup.visible = true; // keep stairwell & ground footprint underneath for realism
+    groundFurnGroup.visible = false;
+    firstFloorGroup.visible = true;
+    firstFurnGroup.visible = true;
+    document.getElementById('floor-badge').textContent = 'First Floor · 29.1 m²';
+  } else {
+    groundFloorGroup.visible = true;
+    groundFurnGroup.visible = true;
+    firstFloorGroup.visible = true;
+    firstFurnGroup.visible = true;
+    document.getElementById('floor-badge').textContent = 'Full House · 62.0 m²';
+  }
+  document.querySelectorAll('.floor-btn').forEach(b => b.classList.toggle('active', b.dataset.floor === mode));
+}
+
+function setLighting(night) {
+  isNight = !!night;
+  const btnDay = document.getElementById('btn-day'), btnNight = document.getElementById('btn-night');
+  if (isNight) {
+    btnDay.className = 'btn'; btnNight.className = 'btn active-night';
+    scene.background.setHex(0x111724); scene.environment = envNightTex;
+    if (skyBackdropMat) skyBackdropMat.map = gardenNightTex;
+    if (sunBeamMesh) sunBeamMesh.visible = false;
+    hemiLight.color.setHex(0x3a4a68); hemiLight.groundColor.setHex(0x3a281a); hemiLight.intensity = 0.24; ambientLight.intensity = 0.08;
+    sunLight.color.setHex(0x6c88b8); sunLight.intensity = 0.20; windowFillLight.intensity = 0.12; warmBounceLight.intensity = 0.25;
+    pendantLights.forEach(l => { l.intensity = 3.2; }); pendantUpLights.forEach(l => { l.intensity = 1.1; });
+    phLight.intensity = 1.5; phSpotLight.intensity = 1.6;
+    sideboardLampLight.intensity = 1.15; sideboardSpotLight.intensity = 1.2; consoleLampLight.intensity = 0.95;
+    if (sideboardSteelMat) sideboardSteelMat.envMapIntensity = 1.35;
+    paperLanternMats.forEach(m => { m.emissiveIntensity = 1.35; });
+    phBulbMat.emissiveIntensity = 1.45; sideboardBulbMat.emissiveIntensity = 1.65; consoleBulbMat.emissiveIntensity = 1.55;
+    houseNightLights.forEach(h => { h.light.intensity = h.intensity; });
+    houseNightBulbs.forEach(m => { m.emissiveIntensity = 1.35; });
+    nightGlowSprites.forEach(s => { s.material.opacity = 0.85; });
+    renderer.toneMappingExposure = 1.05;
+  } else {
+    btnDay.className = 'btn active-warm'; btnNight.className = 'btn';
+    scene.background.setHex(0xd6ddd8); scene.environment = envDayTex;
+    if (skyBackdropMat) skyBackdropMat.map = gardenDayTex;
+    if (sunBeamMesh) sunBeamMesh.visible = true;
+    hemiLight.color.setHex(0xdce8f7); hemiLight.groundColor.setHex(0xb69a78); hemiLight.intensity = 0.56; ambientLight.intensity = 0.16;
+    sunLight.color.setHex(0xffebd0); sunLight.intensity = 1.85; windowFillLight.intensity = 1.5; warmBounceLight.intensity = 0.42;
+    pendantLights.forEach(l => { l.intensity = 0; }); pendantUpLights.forEach(l => { l.intensity = 0; });
+    phLight.intensity = 0; phSpotLight.intensity = 0;
+    sideboardLampLight.intensity = 0; sideboardSpotLight.intensity = 0; consoleLampLight.intensity = 0;
+    if (sideboardSteelMat) sideboardSteelMat.envMapIntensity = 1.72;
+    paperLanternMats.forEach(m => { m.emissiveIntensity = 0; });
+    phBulbMat.emissiveIntensity = 0; sideboardBulbMat.emissiveIntensity = 0; consoleBulbMat.emissiveIntensity = 0;
+    houseNightLights.forEach(h => { h.light.intensity = 0; });
+    houseNightBulbs.forEach(m => { m.emissiveIntensity = 0; });
+    nightGlowSprites.forEach(s => { s.material.opacity = 0; });
+    renderer.toneMappingExposure = 0.92;
+  }
+  if (skyBackdropMat) skyBackdropMat.needsUpdate = true;
+}
+
+const CAMERA_PRESETS = {
+  doorway:    { floor: 'ground', pos: new THREE.Vector3(-0.75, 1.50,  2.10), look: new THREE.Vector3( 0.08, 0.86, -1.60) },
+  patio:      { floor: 'ground', pos: new THREE.Vector3( 1.48, 1.58, -1.92), look: new THREE.Vector3(-0.22, 0.78,  1.25) },
+  kitchen:    { floor: 'ground', pos: new THREE.Vector3( 0.42, 1.58,  2.62), look: new THREE.Vector3( 1.15, 0.92,  4.45) },
+  groundplan: { floor: 'ground', pos: new THREE.Vector3( 0.00, 11.40, 2.85), look: new THREE.Vector3( 0.00, 0.00,  2.10) },
+  bed1:       { floor: 'first',  pos: new THREE.Vector3(-1.15, FF_Y + 1.56, -1.90), look: new THREE.Vector3( 0.55, FF_Y + 0.68, -0.45) },
+  bath:       { floor: 'first',  pos: new THREE.Vector3( 0.04, FF_Y + 1.95,  1.15), look: new THREE.Vector3( 1.22, FF_Y + 0.85,  1.92) },
+  bed2:       { floor: 'first',  pos: new THREE.Vector3(-1.32, FF_Y + 1.54,  3.78), look: new THREE.Vector3( 0.62, FF_Y + 0.70,  4.08) },
+  dollhouse:  { floor: 'both',   pos: new THREE.Vector3(-7.60, 6.20,  6.80), look: new THREE.Vector3( 0.10, 2.25,  1.75) }
+};
+
+function moveToCameraPreset(key, instant = false) {
+  const p = CAMERA_PRESETS[key];
+  if (!p) return;
+  currentCamKey = key;
+  if (p.floor) setFloorMode(p.floor);
+  if (instant) {
+    camera.position.copy(p.pos);
+    controls.target.copy(p.look);
+    camAnimating = false;
+  } else {
+    camTargetPos.copy(p.pos);
+    camTargetLook.copy(p.look);
+    camAnimating = true;
+  }
+  document.querySelectorAll('.cam-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.cam === key));
+}
+
+// 8 Curated Reception Room Layout Presets tuned to exact floor plan dimensions (3.73 × 4.62 m)
+const LAYOUT_PRESETS = {
+  doorway: {
+    desc: 'Classic lounge near the sliding patio doors with dining by the interior entrance.',
+    items: {
+      sofa:        { x: -1.36, z: -0.82, rot: Math.PI / 2 },
+      rug:         { x: -0.10, z: -0.82, rot: Math.PI / 2 },
+      tvconsole:   { x:  1.62, z: -0.82, rot: -Math.PI / 2 },
+      coffeetable: { x: -0.08, z: -0.82, rot: Math.PI / 2 },
+      chair:       { x:  0.86, z:  0.22, rot: -2.35 },
+      sidetable:   { x: -1.56, z:  0.44, rot: 0 },
+      dining:      { x:  0.04, z:  1.45, rot: 0 },
+      sideboard:   { x:  1.64, z:  1.22, rot: -Math.PI / 2 },
+      skruvby:     { x: -1.62, z:  1.65, rot: Math.PI / 2 },
+      pendant1:    { x: -0.08, z: -0.82, rot: 0 },
+      pendant2:    { x:  0.04, z:  1.45, rot: 0 },
+      gallery:     { x: -1.85, z: -0.82, rot: Math.PI / 2 },
+      largeart:    { x:  1.85, z:  1.22, rot: -Math.PI / 2 },
+      plant1:      { x:  1.46, z: -1.98, rot: 0 },
+      plant2:      { x: -1.48, z: -1.96, rot: 0 },
+      plant3:      { x:  1.48, z: -1.42, rot: 0 }
+    }
+  },
+  patio: {
+    desc: 'Bright oval dining zone right by the sliding patio doors for garden views.',
+    items: {
+      dining:      { x: -0.02, z: -1.35, rot: 0 },
+      sideboard:   { x:  1.64, z: -1.25, rot: -Math.PI / 2 },
+      skruvby:     { x: -1.62, z: -1.35, rot: Math.PI / 2 },
+      sofa:        { x: -1.36, z:  0.95, rot: Math.PI / 2 },
+      rug:         { x: -0.08, z:  0.95, rot: Math.PI / 2 },
+      tvconsole:   { x:  1.62, z:  0.95, rot: -Math.PI / 2 },
+      coffeetable: { x: -0.06, z:  0.95, rot: Math.PI / 2 },
+      chair:       { x:  0.84, z: -0.10, rot: -2.5 },
+      sidetable:   { x: -1.56, z:  2.02, rot: 0 },
+      pendant1:    { x: -0.06, z:  0.95, rot: 0 },
+      pendant2:    { x: -0.02, z: -1.35, rot: 0 },
+      gallery:     { x: -1.85, z:  0.95, rot: Math.PI / 2 },
+      largeart:    { x:  1.85, z: -1.25, rot: -Math.PI / 2 },
+      plant1:      { x: -1.48, z: -1.98, rot: 0 },
+      plant2:      { x:  1.48, z: -1.98, rot: 0 },
+      plant3:      { x: -1.52, z: -0.15, rot: 0 }
+    }
+  },
+  wallhugger: {
+    desc: 'Dining table aligned lengthwise along the right wall to open a wide central walkway.',
+    items: {
+      sofa:        { x: -1.36, z: -0.92, rot: Math.PI / 2 },
+      rug:         { x: -0.10, z: -0.92, rot: Math.PI / 2 },
+      tvconsole:   { x:  1.62, z: -0.92, rot: -Math.PI / 2 },
+      coffeetable: { x: -0.08, z: -0.92, rot: Math.PI / 2 },
+      chair:       { x:  0.82, z:  0.02, rot: -2.3 },
+      sidetable:   { x: -1.56, z:  0.32, rot: 0 },
+      dining:      { x:  1.04, z:  1.28, rot: Math.PI / 2 },
+      sideboard:   { x: -1.64, z:  1.25, rot: Math.PI / 2 },
+      skruvby:     { x:  0.22, z:  2.08, rot: Math.PI },
+      pendant1:    { x: -0.08, z: -0.92, rot: 0 },
+      pendant2:    { x:  1.04, z:  1.28, rot: 0 },
+      gallery:     { x: -1.85, z: -0.92, rot: Math.PI / 2 },
+      largeart:    { x: -1.85, z:  1.25, rot: Math.PI / 2 },
+      plant1:      { x:  1.46, z: -1.98, rot: 0 },
+      plant2:      { x: -1.48, z: -1.96, rot: 0 },
+      plant3:      { x:  1.52, z:  2.02, rot: 0 }
+    }
+  },
+  floating: {
+    desc: 'Sofa floated off the wall with the brushed-aluminium Plié sideboard tucked behind it.',
+    items: {
+      sofa:        { x: -0.60, z: -0.82, rot: Math.PI / 2 },
+      rug:         { x:  0.34, z: -0.82, rot: Math.PI / 2 },
+      tvconsole:   { x:  1.62, z: -0.82, rot: -Math.PI / 2 },
+      coffeetable: { x:  0.42, z: -0.82, rot: Math.PI / 2 },
+      sideboard:   { x: -1.64, z: -0.82, rot: Math.PI / 2 },
+      skruvby:     { x:  1.62, z:  1.55, rot: -Math.PI / 2 },
+      chair:       { x:  0.55, z:  0.25, rot: -2.6 },
+      sidetable:   { x: -0.60, z:  0.38, rot: 0 },
+      dining:      { x:  0.05, z:  1.45, rot: 0 },
+      pendant1:    { x:  0.42, z: -0.82, rot: 0 },
+      pendant2:    { x:  0.05, z:  1.45, rot: 0 },
+      gallery:     { x: -1.85, z: -0.82, rot: Math.PI / 2 },
+      largeart:    { x:  0.65, z:  2.29, rot: Math.PI },
+      plant1:      { x:  1.46, z: -1.98, rot: 0 },
+      plant2:      { x: -1.48, z: -1.96, rot: 0 },
+      plant3:      { x:  1.52, z:  0.35, rot: 0 }
+    }
+  },
+  flipped: {
+    desc: 'Sofa placed along the right wall and TV console on the left for a fresh sightline.',
+    items: {
+      sofa:        { x:  1.36, z: -0.82, rot: -Math.PI / 2 },
+      rug:         { x:  0.10, z: -0.82, rot: Math.PI / 2 },
+      tvconsole:   { x: -1.62, z: -0.82, rot: Math.PI / 2 },
+      coffeetable: { x:  0.08, z: -0.82, rot: Math.PI / 2 },
+      chair:       { x: -0.84, z:  0.25, rot: 2.35 },
+      sidetable:   { x:  1.56, z:  0.44, rot: 0 },
+      dining:      { x:  0.10, z:  1.45, rot: 0 },
+      sideboard:   { x: -1.64, z:  1.22, rot: Math.PI / 2 },
+      skruvby:     { x:  1.62, z:  1.65, rot: -Math.PI / 2 },
+      pendant1:    { x:  0.08, z: -0.82, rot: 0 },
+      pendant2:    { x:  0.10, z:  1.45, rot: 0 },
+      gallery:     { x:  1.85, z: -0.82, rot: -Math.PI / 2 },
+      largeart:    { x: -1.85, z:  1.22, rot: Math.PI / 2 },
+      plant1:      { x: -1.46, z: -1.98, rot: 0 },
+      plant2:      { x:  1.46, z: -1.98, rot: 0 },
+      plant3:      { x: -1.48, z: -1.42, rot: 0 }
+    }
+  },
+  garden: {
+    desc: 'Sofa oriented directly toward the sliding patio doors to enjoy the garden view.',
+    items: {
+      sofa:        { x: -0.25, z:  0.05, rot: Math.PI },
+      rug:         { x: -0.22, z: -0.95, rot: 0 },
+      coffeetable: { x: -0.25, z: -1.02, rot: 0 },
+      tvconsole:   { x:  1.62, z: -1.15, rot: -Math.PI / 2 },
+      chair:       { x:  1.05, z: -0.05, rot: -2.4 },
+      sidetable:   { x: -1.52, z:  0.05, rot: 0 },
+      dining:      { x:  0.12, z:  1.48, rot: 0 },
+      sideboard:   { x: -1.64, z: -1.18, rot: Math.PI / 2 },
+      skruvby:     { x: -1.62, z:  1.65, rot: Math.PI / 2 },
+      pendant1:    { x: -0.25, z: -1.02, rot: 0 },
+      pendant2:    { x:  0.12, z:  1.48, rot: 0 },
+      gallery:     { x: -1.85, z: -1.18, rot: Math.PI / 2 },
+      largeart:    { x:  0.65, z:  2.29, rot: Math.PI },
+      plant1:      { x:  1.46, z: -1.98, rot: 0 },
+      plant2:      { x: -1.46, z: -1.98, rot: 0 },
+      plant3:      { x:  1.52, z:  2.02, rot: 0 }
+    }
+  },
+  conversation: {
+    desc: 'Open-shelf UTIL Plié brushed aluminium sideboard acts as a sleek room divider.',
+    items: {
+      sofa:        { x: -1.36, z: -1.05, rot: Math.PI / 2 },
+      rug:         { x: -0.10, z: -1.05, rot: Math.PI / 2 },
+      tvconsole:   { x:  1.62, z: -1.05, rot: -Math.PI / 2 },
+      coffeetable: { x: -0.05, z: -1.05, rot: Math.PI / 2 },
+      chair:       { x:  0.90, z: -1.78, rot: -0.75 },
+      sidetable:   { x: -1.56, z: -2.02, rot: 0 },
+      sideboard:   { x:  0.06, z:  0.32, rot: 0 },
+      dining:      { x:  0.12, z:  1.48, rot: 0 },
+      skruvby:     { x: -1.62, z:  1.65, rot: Math.PI / 2 },
+      pendant1:    { x: -0.05, z: -1.05, rot: 0 },
+      pendant2:    { x:  0.12, z:  1.48, rot: 0 },
+      gallery:     { x: -1.85, z: -1.05, rot: Math.PI / 2 },
+      largeart:    { x:  1.85, z:  1.42, rot: -Math.PI / 2 },
+      plant1:      { x:  1.46, z: -1.98, rot: 0 },
+      plant2:      { x: -1.52, z:  0.32, rot: 0 },
+      plant3:      { x:  1.52, z:  0.32, rot: 0 }
+    }
+  },
+  gallery: {
+    desc: 'Major pieces aligned cleanly along the walls for an open herringbone gallery feel.',
+    items: {
+      sofa:        { x: -1.36, z: -1.05, rot: Math.PI / 2 },
+      rug:         { x: -0.25, z: -1.05, rot: Math.PI / 2 },
+      sideboard:   { x: -1.64, z:  1.15, rot: Math.PI / 2 },
+      tvconsole:   { x:  1.62, z: -1.05, rot: -Math.PI / 2 },
+      dining:      { x:  1.04, z:  1.18, rot: Math.PI / 2 },
+      skruvby:     { x:  0.22, z:  2.08, rot: Math.PI },
+      coffeetable: { x: -0.32, z: -1.05, rot: Math.PI / 2 },
+      chair:       { x:  0.82, z: -1.82, rot: -0.7 },
+      sidetable:   { x: -1.56, z:  0.12, rot: 0 },
+      pendant1:    { x: -0.32, z: -1.05, rot: 0 },
+      pendant2:    { x:  1.04, z:  1.18, rot: 0 },
+      gallery:     { x: -1.85, z: -1.05, rot: Math.PI / 2 },
+      largeart:    { x: -1.85, z:  1.15, rot: Math.PI / 2 },
+      plant1:      { x:  1.46, z: -1.98, rot: 0 },
+      plant2:      { x: -1.46, z: -1.98, rot: 0 },
+      plant3:      { x:  1.52, z:  2.02, rot: 0 }
+    }
+  }
+};
+
+function applyLayout(key, silent = false) {
+  const preset = LAYOUT_PRESETS[key];
+  if (!preset) return;
+  currentLayoutKey = key;
+  Object.entries(preset.items).forEach(([id, cfg]) => {
+    const entry = furnitureMap[id];
+    if (entry) setItemTransform(entry, cfg.x, cfg.z, cfg.rot);
+  });
+  document.getElementById('layout-desc').textContent = preset.desc;
+  document.querySelectorAll('.layout-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.layout === key));
+  if (!silent) showToast('Applied preset: ' + key.charAt(0).toUpperCase() + key.slice(1));
+}
+
+// ============================================================
+// 8. SAVE / RESTORE & SHAREABLE URL STATE (#s=...)
+// ============================================================
+const STORAGE_KEY = 'house_studio_2storey_v1';
+
+function serializeState() {
+  const pos = {};
+  Object.entries(furnitureMap).forEach(([id, e]) => {
+    pos[id] = [Number(e.group.position.x.toFixed(2)), Number(e.group.position.z.toFixed(2)), Number(e.group.rotation.y.toFixed(2))];
+  });
+  return {
+    p: pos, sc: currentSofaColor, sl: currentSofaLegs, sp: currentSofaPiping ? 1 : 0,
+    rs: currentRugStyle, rv: rugVisible ? 1 : 0, sk: currentSkirtingStyle, pl: currentPlasterStyle,
+    cv: chairsVisible ? 1 : 0, n: isNight ? 1 : 0, fl: activeFloor, cam: currentCamKey, lk: currentLayoutKey
+  };
+}
+
+function applyStateObject(d) {
+  if (!d) return;
+  if (d.lk && LAYOUT_PRESETS[d.lk]) {
+    currentLayoutKey = d.lk;
+    document.getElementById('layout-desc').textContent = LAYOUT_PRESETS[d.lk].desc;
+    document.querySelectorAll('.layout-btn').forEach(b => b.classList.toggle('active', b.dataset.layout === currentLayoutKey));
+  }
+  if (d.p) {
+    Object.entries(d.p).forEach(([id, arr]) => {
+      if (furnitureMap[id] && Array.isArray(arr)) setItemTransform(furnitureMap[id], arr[0], arr[1], arr[2]);
+    });
+  }
+  if (d.sc && SOFA_COLORS[d.sc]) setSofaColor(d.sc);
+  if (d.sl && SOFA_LEGS[d.sl]) setSofaLegs(d.sl);
+  if (d.sp !== undefined) setSofaPiping(!!d.sp);
+  if (d.rs) setRugStyle(d.rs);
+  if (d.rv !== undefined) toggleRug(!!d.rv);
+  if (d.sk) rebuildSkirting(d.sk);
+  if (d.pl) rebuildPlasterStyle(d.pl);
+  if (d.cv !== undefined) toggleChairs(!!d.cv);
+  if (d.n !== undefined) setLighting(!!d.n);
+  if (d.cam && CAMERA_PRESETS[d.cam]) moveToCameraPreset(d.cam, true);
+  if (d.fl) setFloorMode(d.fl);
+}
+
+function shareCurrentLink() {
+  try {
+    const json = JSON.stringify(serializeState());
+    const encoded = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const url = `${window.location.origin}${window.location.pathname}#s=${encoded}`;
+    window.history.replaceState(null, '', `#s=${encoded}`);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => showToast('Shareable link copied to clipboard!')).catch(() => showToast('URL updated — copy from address bar'));
+    } else {
+      showToast('Shareable URL ready in address bar');
+    }
+  } catch (_) { showToast('Could not encode share link'); }
+}
+
+function loadFromUrlHash() {
+  const hash = window.location.hash || '';
+  if (!hash.startsWith('#s=')) return false;
+  try {
+    let b64 = hash.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const json = decodeURIComponent(escape(atob(b64)));
+    applyStateObject(JSON.parse(json));
+    return true;
+  } catch (_) { return false; }
+}
+
+function saveCurrentLayout() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeState())); showToast('Layout & finishes saved'); }
+  catch (_) { showToast('Could not access local storage'); }
+}
+
+function loadSavedLayout() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) applyStateObject(JSON.parse(raw));
+  } catch (_) {}
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+function toggleRug(force) {
+  rugVisible = typeof force === 'boolean' ? force : !rugVisible;
+  if (rugGroupRef) rugGroupRef.visible = rugVisible;
+  if (!rugVisible && selectedId === 'rug') selectFurniture(null);
+  const btn = document.getElementById('btn-toggle-rug');
+  btn.textContent = rugVisible ? 'Shown' : 'Hidden';
+  btn.classList.toggle('active-green', rugVisible);
+}
+
+function toggleChairs(force) {
+  chairsVisible = typeof force === 'boolean' ? force : !chairsVisible;
+  if (diningChairsGroup) diningChairsGroup.visible = chairsVisible;
+  const btn = document.getElementById('btn-toggle-chairs');
+  btn.textContent = chairsVisible ? 'Shown' : 'Hidden';
+  btn.classList.toggle('active-green', chairsVisible);
+}
+
+function setDragLock(locked) {
+  dragLock = !!locked;
+  const btn = document.getElementById('btn-drag-lock'), dot = document.getElementById('mode-dot'), txt = document.getElementById('mode-text');
+  if (dragLock) {
+    selectFurniture(null); hoverOutlineGroup.visible = false;
+    btn.textContent = '🔒 Locked'; btn.classList.add('active-amber');
+    dot.className = 'dot-locked'; txt.textContent = 'Layout locked · Orbit camera freely';
+  } else {
+    btn.textContent = '🔓 Unlock'; btn.classList.remove('active-amber');
+    dot.className = 'dot-live'; txt.textContent = 'Drag any item · Orbit empty space';
+  }
+}
+
+// ============================================================
+// 9. INITIALIZATION, UI BINDING & ANIMATION LOOP
+// ============================================================
+function init() {
+  const container = document.getElementById('canvas-container');
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xd6ddd8);
+
+  camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.08, 60);
+  camera.position.copy(CAMERA_PRESETS.doorway.pos);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.92;
+  container.appendChild(renderer.domElement);
+
+  pmremGenerator = new THREE.PMREMGenerator(renderer);
+  pmremGenerator.compileEquirectangularShader();
+  envDayTex = createEnvMap(false);
+  envNightTex = createEnvMap(true);
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.copy(CAMERA_PRESETS.doorway.look);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.065;
+  controls.minDistance = 0.75;
+  controls.maxDistance = 16.0;
+  controls.maxPolarAngle = Math.PI * 0.495;
+  controls.update();
+
+  // Floor & furniture groups
+  groundFloorGroup = new THREE.Group(); groundFurnGroup = new THREE.Group();
+  firstFloorGroup  = new THREE.Group(); firstFurnGroup  = new THREE.Group();
+  scene.add(groundFloorGroup, groundFurnGroup, firstFloorGroup, firstFurnGroup);
+
+  selectionOutlineGroup = createFootprintOutline(0xf5c85b, 0.95);
+  hoverOutlineGroup = createFootprintOutline(0x93c5fd, 0.55);
+  scene.add(selectionOutlineGroup, hoverOutlineGroup);
+
+  // Build lights, Ground Floor, First Floor & all Reception Room pieces
+  setupLights();
+  buildGroundFloorShell();
+  buildRug();
+  buildSofa();
+  buildLazareDiningSet();
+  buildPlieSideboard();
+  buildSkruvbyCabinet();
+  buildTVConsole();
+  buildAcrylicCoffeeTable();
+  buildQueensGambitChair();
+  buildSideTableWithPHLamp();
+  buildPendantLights();
+  buildArtworks();
+  buildPlants();
+  buildFirstFloorShellAndRooms();
+
+  rebuildSkirting(currentSkirtingStyle);
+  rebuildPlasterStyle(currentPlasterStyle);
+  setRugStyle(currentRugStyle);
+  setSofaColor(currentSofaColor);
+  setSofaLegs(currentSofaLegs);
+  setSofaPiping(currentSofaPiping);
+  setLighting(false);
+  applyLayout('doorway', true);
+  setFloorMode('ground');
+
+  // Restore from URL share hash first, otherwise localStorage
+  if (!loadFromUrlHash()) loadSavedLayout();
+
+  setupPointerInteraction();
+  bindUI();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  requestAnimationFrame(() => document.getElementById('loader').classList.add('hidden'));
+  animate();
+}
+
+function bindUI() {
+  const sidebar = document.getElementById('sidebar'), openBtn = document.getElementById('btn-open-panel');
+  document.getElementById('btn-collapse-panel').addEventListener('click', () => { sidebar.classList.add('collapsed'); openBtn.classList.add('visible'); });
+  openBtn.addEventListener('click', () => { sidebar.classList.remove('collapsed'); openBtn.classList.remove('visible'); });
+
+  document.querySelectorAll('.floor-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const fl = btn.dataset.floor;
+      setFloorMode(fl);
+      if (fl === 'first' && camera.position.y < FF_Y) moveToCameraPreset('bed1');
+      else if (fl === 'both') moveToCameraPreset('dollhouse');
+      else if (fl === 'ground' && camera.position.y > GF_H + 1.5) moveToCameraPreset('doorway');
+    });
+  });
+
+  document.getElementById('btn-day').addEventListener('click', () => setLighting(false));
+  document.getElementById('btn-night').addEventListener('click', () => setLighting(true));
+  document.querySelectorAll('.cam-btn').forEach(btn => btn.addEventListener('click', () => moveToCameraPreset(btn.dataset.cam)));
+
+  document.querySelectorAll('.swatch-btn').forEach(btn => btn.addEventListener('click', () => setSofaColor(btn.dataset.sofa)));
+  document.querySelectorAll('.leg-btn').forEach(btn => btn.addEventListener('click', () => setSofaLegs(btn.dataset.legs)));
+  document.querySelectorAll('.piping-btn').forEach(btn => btn.addEventListener('click', () => setSofaPiping(btn.dataset.piping === 'yes')));
+
+  document.querySelectorAll('.rug-style-btn').forEach(btn => btn.addEventListener('click', () => setRugStyle(btn.dataset.rug)));
+  document.getElementById('btn-toggle-rug').addEventListener('click', () => toggleRug());
+  document.getElementById('btn-toggle-chairs').addEventListener('click', () => toggleChairs());
+
+  document.querySelectorAll('.skirting-style-btn').forEach(btn => btn.addEventListener('click', () => rebuildSkirting(btn.dataset.skirting)));
+  document.querySelectorAll('.plaster-style-btn').forEach(btn => btn.addEventListener('click', () => rebuildPlasterStyle(btn.dataset.plaster)));
+
+  document.querySelectorAll('.layout-btn').forEach(btn => btn.addEventListener('click', () => applyLayout(btn.dataset.layout)));
+  document.getElementById('btn-drag-lock').addEventListener('click', () => setDragLock(!dragLock));
+  document.getElementById('btn-save-layout').addEventListener('click', saveCurrentLayout);
+  document.getElementById('btn-reset-layout').addEventListener('click', () => { applyLayout(currentLayoutKey, true); showToast('Reset to preset layout'); });
+  document.getElementById('btn-share-link').addEventListener('click', shareCurrentLink);
+
+  document.getElementById('btn-rot-ccw45').addEventListener('click', () => rotateSelectedBy(-45));
+  document.getElementById('btn-rot-ccw15').addEventListener('click', () => rotateSelectedBy(-15));
+  document.getElementById('btn-rot-cw15').addEventListener('click', () => rotateSelectedBy(15));
+  document.getElementById('btn-rot-cw45').addEventListener('click', () => rotateSelectedBy(45));
+  document.getElementById('sel-rot-slider').addEventListener('input', (e) => {
+    if (!selectedId || !furnitureMap[selectedId]) return;
+    const entry = furnitureMap[selectedId];
+    if (!entry.isWall) setItemTransform(entry, entry.group.position.x, entry.group.position.z, THREE.MathUtils.degToRad(Number(e.target.value)));
+  });
+  document.getElementById('btn-snap-grid').addEventListener('click', (e) => {
+    snapGrid = !snapGrid; e.target.textContent = snapGrid ? 'Snap: 10cm' : 'Snap: Off'; e.target.classList.toggle('active', snapGrid);
+  });
+  document.getElementById('btn-deselect').addEventListener('click', () => selectFurniture(null));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key === 'Escape') selectFurniture(null);
+    else if (e.key === 'l' || e.key === 'L') setDragLock(!dragLock);
+    else if (selectedId && furnitureMap[selectedId] && !dragLock) {
+      const entry = furnitureMap[selectedId], step = e.shiftKey ? 0.15 : 0.05;
+      if (e.key === 'q' || e.key === 'Q') rotateSelectedBy(-15);
+      else if (e.key === 'e' || e.key === 'E') rotateSelectedBy(15);
+      else if (e.key === 'r' || e.key === 'R') rotateSelectedBy(45);
+      else if (e.key === 'ArrowLeft')  setItemTransform(entry, entry.group.position.x - step, entry.group.position.z, entry.group.rotation.y);
+      else if (e.key === 'ArrowRight') setItemTransform(entry, entry.group.position.x + step, entry.group.position.z, entry.group.rotation.y);
+      else if (e.key === 'ArrowUp')    setItemTransform(entry, entry.group.position.x, entry.group.position.z - step, entry.group.rotation.y);
+      else if (e.key === 'ArrowDown')  setItemTransform(entry, entry.group.position.x, entry.group.position.z + step, entry.group.rotation.y);
+    }
+  });
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (camAnimating) {
+    camera.position.lerp(camTargetPos, 0.085);
+    controls.target.lerp(camTargetLook, 0.085);
+    if (camera.position.distanceTo(camTargetPos) < 0.015 && controls.target.distanceTo(camTargetLook) < 0.015) {
+      camera.position.copy(camTargetPos); controls.target.copy(camTargetLook); camAnimating = false;
+    }
+  }
+  // Auto-hide ceilings when elevated & auto-cutaway left exterior wall when viewing 2-storey dollhouse from outside!
+  if (gfCeilingMesh) gfCeilingMesh.visible = (activeFloor === 'ground' && camera.position.y < GF_H - 0.05);
+  if (ffCeilingMesh) ffCeilingMesh.visible = (activeFloor === 'first' && camera.position.y < FF_TOP - 0.05);
+  const cutawayLeft = (activeFloor === 'both' && camera.position.x < -HALF_W - 0.6);
+  if (gfLeftWallMesh) gfLeftWallMesh.visible = !cutawayLeft;
+  if (ffLeftWallMesh) ffLeftWallMesh.visible = !cutawayLeft;
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+try {
+  init();
+} catch (err) {
+  console.error('3D Init Error:', err);
+  document.getElementById('loader').innerHTML = `<div style="color:#f87171;font-size:13px;max-width:420px;text-align:center;">Failed to initialize 3D preview: ${String(err.message || err)}</div>`;
+}
+</script>
+</body>
+</html>
