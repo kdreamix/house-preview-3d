@@ -628,9 +628,9 @@ let groundFurnGroup, firstFurnGroup;
 
 // Lighting & environment references
 let envDayTex = null, envNightTex = null;
-let gardenDayTex = null, gardenNightTex = null;
-let skyBackdropMat = null, sunBeamMesh = null;
-let hemiLight, ambientLight, sunLight, windowFillLight, warmBounceLight;
+let skyDayTex = null, skyNightTex = null;
+let skyDomeMat = null;
+let hemiLight, ambientLight, sunLight, windowFillLight, frontSkyFill;
 const pendantLights = [];
 const pendantUpLights = [];
 const paperLanternMats = [];
@@ -695,8 +695,8 @@ function createEnvMap(night) {
   const ctx = c.getContext('2d');
   if (night) {
     const bg = ctx.createLinearGradient(0, 0, 0, 256);
-    bg.addColorStop(0, '#282019'); bg.addColorStop(0.45, '#1d1814');
-    bg.addColorStop(0.60, '#2b2117'); bg.addColorStop(1, '#18120c');
+    bg.addColorStop(0, '#141b2c'); bg.addColorStop(0.45, '#1a1715');
+    bg.addColorStop(0.60, '#2a2016'); bg.addColorStop(1, '#16110c');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 256);
     [[140, 82, 55, 'rgba(255,195,120,0.85)'], [350, 96, 48, 'rgba(255,185,105,0.72)'],
      [256, 130, 62, 'rgba(255,170,90,0.45)'], [430, 145, 36, 'rgba(255,190,115,0.55)']].forEach(([x, y, r, col]) => {
@@ -705,16 +705,21 @@ function createEnvMap(night) {
       ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
     });
   } else {
+    // Physically grounded outdoor sky + sunlit foliage horizon + warm oak floor bounce
     const bg = ctx.createLinearGradient(0, 0, 0, 256);
-    bg.addColorStop(0, '#e3e0d8'); bg.addColorStop(0.45, '#d9d5cc');
-    bg.addColorStop(0.55, '#c7b8a0'); bg.addColorStop(1, '#a89274');
+    bg.addColorStop(0.00, '#8db9e6');
+    bg.addColorStop(0.32, '#c8dff2');
+    bg.addColorStop(0.48, '#e8ece6');
+    bg.addColorStop(0.54, '#a8b59a');
+    bg.addColorStop(0.68, '#c5b49b');
+    bg.addColorStop(1.00, '#9d886b');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 256);
-    const winGrad = ctx.createLinearGradient(185, 44, 328, 178);
-    winGrad.addColorStop(0, '#f8fbff'); winGrad.addColorStop(0.55, '#e3eef7'); winGrad.addColorStop(1, '#c3d5bd');
-    ctx.fillStyle = winGrad; ctx.fillRect(190, 48, 132, 126);
-    const wb = ctx.createRadialGradient(256, 98, 14, 256, 98, 138);
-    wb.addColorStop(0, 'rgba(255,250,240,0.65)'); wb.addColorStop(1, 'rgba(240,246,252,0)');
-    ctx.fillStyle = wb; ctx.fillRect(90, 0, 332, 256);
+    // Warm sunlit sky lobe matching southwest afternoon sun direction
+    const sunLobe = ctx.createRadialGradient(210, 74, 8, 210, 74, 125);
+    sunLobe.addColorStop(0, 'rgba(255,250,235,0.95)');
+    sunLobe.addColorStop(0.4, 'rgba(255,244,218,0.45)');
+    sunLobe.addColorStop(1, 'rgba(255,244,218,0)');
+    ctx.fillStyle = sunLobe; ctx.fillRect(60, 0, 300, 210);
   }
   const equirect = new THREE.CanvasTexture(c);
   equirect.mapping = THREE.EquirectangularReflectionMapping;
@@ -724,57 +729,95 @@ function createEnvMap(night) {
   return rt.texture;
 }
 
-function createGardenBackdrop(night) {
+function createSkyDomeTexture(night) {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 512;
   const ctx = c.getContext('2d');
-  const sky = ctx.createLinearGradient(0, 0, 0, 310);
+  const sky = ctx.createLinearGradient(0, 0, 0, 512);
   if (night) {
-    sky.addColorStop(0, '#0a101d'); sky.addColorStop(0.5, '#121d33'); sky.addColorStop(1, '#1c2b44');
+    sky.addColorStop(0.00, '#070c17');
+    sky.addColorStop(0.32, '#0e172a');
+    sky.addColorStop(0.50, '#192640');
+    sky.addColorStop(0.56, '#121a28');
+    sky.addColorStop(1.00, '#0b1018');
   } else {
-    sky.addColorStop(0, '#8fb8df'); sky.addColorStop(0.45, '#c4ddf0'); sky.addColorStop(0.82, '#e6efe9'); sky.addColorStop(1, '#eef0e6');
+    sky.addColorStop(0.00, '#5f97d1'); // crisp Nordic cerulean zenith
+    sky.addColorStop(0.24, '#92bee6');
+    sky.addColorStop(0.44, '#cfe2f0');
+    sky.addColorStop(0.50, '#ecefe9'); // airy atmospheric horizon mist
+    sky.addColorStop(0.55, '#c7d2c2');
+    sky.addColorStop(1.00, '#8fa084');
   }
   ctx.fillStyle = sky; ctx.fillRect(0, 0, 1024, 512);
-  if (!night) {
-    const sg = ctx.createRadialGradient(260, 105, 10, 260, 105, 290);
-    sg.addColorStop(0, 'rgba(255,251,236,0.95)'); sg.addColorStop(0.4, 'rgba(255,246,222,0.36)'); sg.addColorStop(1, 'rgba(255,246,222,0)');
-    ctx.fillStyle = sg; ctx.fillRect(0, 0, 620, 380);
+
+  let seed = 2026;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  if (night) {
+    for (let i = 0; i < 360; i++) {
+      const a = 0.25 + rand() * 0.7;
+      ctx.fillStyle = `rgba(225,238,255,${a})`;
+      const s = rand() > 0.85 ? 2.0 : 1.2;
+      ctx.fillRect(rand() * 1024, rand() * 235, s, s);
+    }
   } else {
-    for (let i = 0; i < 110; i++) {
-      ctx.fillStyle = `rgba(218,234,255,${0.2 + ((i * 37) % 60) / 100})`;
-      ctx.fillRect((i * 197) % 1024, (i * 83) % 210, 1.5, 1.5);
+    // Soft afternoon sun glow in southwest sky
+    const sg = ctx.createRadialGradient(340, 155, 8, 340, 155, 220);
+    sg.addColorStop(0.0, 'rgba(255,253,242,1.0)');
+    sg.addColorStop(0.18, 'rgba(255,248,225,0.65)');
+    sg.addColorStop(0.55, 'rgba(255,245,220,0.18)');
+    sg.addColorStop(1.0, 'rgba(255,245,220,0)');
+    ctx.fillStyle = sg; ctx.fillRect(100, 0, 480, 380);
+
+    // Subtle wispy sunlit stratocumulus cloud bands
+    for (let i = 0; i < 48; i++) {
+      const cx = rand() * 1024, cy = 65 + rand() * 145;
+      const rx = 55 + rand() * 120, ry = 10 + rand() * 22;
+      const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+      cg.addColorStop(0, `rgba(255,254,250,${0.12 + rand() * 0.16})`);
+      cg.addColorStop(1, 'rgba(255,254,250,0)');
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(1, ry / rx);
+      ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
   }
-  const lawn = ctx.createLinearGradient(0, 340, 0, 512);
-  if (night) { lawn.addColorStop(0, '#131d15'); lawn.addColorStop(1, '#0c130d'); }
-  else { lawn.addColorStop(0, '#728d5d'); lawn.addColorStop(0.5, '#5d784b'); lawn.addColorStop(1, '#4d653d'); }
-  ctx.fillStyle = lawn; ctx.fillRect(0, 340, 1024, 172);
-  const fenceTop = 268, fenceH = 84;
-  ctx.fillStyle = night ? '#1b1e21' : '#b8a894'; ctx.fillRect(0, fenceTop, 1024, fenceH);
-  for (let y = fenceTop; y < fenceTop + fenceH; y += 9) {
-    ctx.fillStyle = night ? 'rgba(0,0,0,0.35)' : 'rgba(84,68,50,0.22)'; ctx.fillRect(0, y, 1024, 2);
-  }
-  const palettes = night ? ['#0e1812', '#132119', '#192b21', '#21362a'] : ['#3c5636', '#4d6c42', '#628352', '#7d9e66', '#9db87e'];
-  let seed = 42;
-  const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
-  for (let i = 0; i < 6; i++) {
-    const bx = 95 + i * 175 + (rand() - 0.5) * 45;
-    ctx.strokeStyle = night ? '#2b3238' : '#dfd9ce';
-    ctx.lineWidth = 8 + rand() * 5;
-    ctx.beginPath(); ctx.moveTo(bx, 348); ctx.quadraticCurveTo(bx + (rand() - 0.5) * 24, 195, bx + (rand() - 0.5) * 18, 30); ctx.stroke();
-  }
-  for (let i = 0; i < 1600; i++) {
-    const cluster = i % 9;
-    const cx = 60 + cluster * 115 + (rand() - 0.5) * 155;
-    const cy = (i < 1000 ? 145 : 305) + (rand() - 0.5) * (i < 1000 ? 155 : 85);
-    ctx.fillStyle = palettes[Math.floor(rand() * palettes.length)];
-    ctx.globalAlpha = 0.28 + rand() * 0.45;
-    ctx.beginPath(); ctx.ellipse(cx, cy, 6 + rand() * 16, 4 + rand() * 10, rand() * Math.PI, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1.0;
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function createGrassPBR() {
+  const size = 512;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#5c7847'; ctx.fillRect(0, 0, size, size);
+  let seed = 777;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  for (let i = 0; i < 45; i++) {
+    const x = rand() * size, y = rand() * size, r = 30 + rand() * 75;
+    const g = ctx.createRadialGradient(x, y, 4, x, y, r);
+    g.addColorStop(0, i % 2 === 0 ? 'rgba(116,144,86,0.22)' : 'rgba(62,86,46,0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 12000; i++) {
+    const x = rand() * size, y = rand() * size;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(136,162,98,0.28)' : 'rgba(54,76,40,0.28)';
+    ctx.fillRect(x, y, 1.5, 4 + rand() * 4);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(16, 16); tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBirchBarkTex() {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#dfd9cf'; ctx.fillRect(0, 0, 128, 512);
+  for (let y = 0; y < 512; y += 9) {
+    ctx.fillStyle = (y % 27 === 0) ? 'rgba(46,42,38,0.68)' : 'rgba(95,88,80,0.30)';
+    ctx.fillRect((y * 13) % 90, y, 16 + (y % 28), 2 + (y % 3));
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 function createHerringbonePBR() {
@@ -1559,32 +1602,34 @@ function setupPointerInteraction() {
 // 5. ARCHITECTURAL LIGHTING, GROUND FLOOR & FIRST FLOOR SHELLS
 // ============================================================
 function setupLights() {
-  hemiLight = new THREE.HemisphereLight(0xdce8f7, 0xb69a78, 0.56);
-  hemiLight.position.set(0, 7, 1);
+  // Natural northern-sky hemisphere fill (cool pale-blue sky overhead, warm earth/oak bounce below)
+  hemiLight = new THREE.HemisphereLight(0xd0e4fa, 0xaa9375, 0.76);
+  hemiLight.position.set(0, 12, 0);
   scene.add(hemiLight);
 
-  ambientLight = new THREE.AmbientLight(0xf6efe6, 0.16);
+  ambientLight = new THREE.AmbientLight(0xf6f1e9, 0.10);
   scene.add(ambientLight);
 
-  sunLight = new THREE.DirectionalLight(0xffebd0, 1.85);
-  sunLight.position.set(-2.4, 6.2, -6.5);
-  sunLight.target.position.set(0.2, 0.5, 1.2);
+  // Primary afternoon sun streaming naturally from the southwest garden through patio doors & casting crisp real tree/mullion shadows
+  sunLight = new THREE.DirectionalLight(0xfff1da, 2.55);
+  sunLight.position.set(-4.2, 5.8, -8.4);
+  sunLight.target.position.set(0.4, 0.2, 1.2);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.width = 2048; sunLight.shadow.mapSize.height = 2048;
-  sunLight.shadow.camera.near = 1.0; sunLight.shadow.camera.far = 20.0;
-  sunLight.shadow.camera.left = -5.5; sunLight.shadow.camera.right = 5.5;
-  sunLight.shadow.camera.top = 6.5; sunLight.shadow.camera.bottom = -6.5;
-  sunLight.shadow.bias = -0.00035; sunLight.shadow.normalBias = 0.022; sunLight.shadow.radius = 3.0;
+  sunLight.shadow.camera.near = 1.0; sunLight.shadow.camera.far = 28.0;
+  sunLight.shadow.camera.left = -8.5; sunLight.shadow.camera.right = 8.5;
+  sunLight.shadow.camera.top = 9.0; sunLight.shadow.camera.bottom = -9.0;
+  sunLight.shadow.bias = -0.0003; sunLight.shadow.normalBias = 0.018; sunLight.shadow.radius = 2.6;
   scene.add(sunLight); scene.add(sunLight.target);
 
-  windowFillLight = new THREE.SpotLight(0xdce8f7, 1.5, 12.0, 1.2, 0.92, 1.2);
-  windowFillLight.position.set(0, 1.9, Z_REAR - 0.35);
-  windowFillLight.target.position.set(0, 0.35, 1.2);
-  scene.add(windowFillLight); scene.add(windowFillLight.target);
+  // Broad, soft directional sky-light bounce from the rear garden & front street windows (zero artificial specular hotspots!)
+  windowFillLight = new THREE.DirectionalLight(0xdceaf8, 0.52);
+  windowFillLight.position.set(0.5, 2.6, -9.0);
+  scene.add(windowFillLight);
 
-  warmBounceLight = new THREE.PointLight(0xffe2be, 0.42, 9.0, 1.5);
-  warmBounceLight.position.set(0, 0.7, 0.0);
-  scene.add(warmBounceLight);
+  frontSkyFill = new THREE.DirectionalLight(0xe2ecf6, 0.34);
+  frontSkyFill.position.set(1.2, 3.0, 10.0);
+  scene.add(frontSkyFill);
 }
 
 // Helper to add architectural wall box segments cleanly
@@ -1631,6 +1676,245 @@ function addInteriorDoor(parent, w, h, hingeX, baseY, hingeZ, openAngle, dirX = 
   const handle = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.018, 0.075), brassMat);
   handle.position.set(dirX * (w - 0.09), 0.98, 0); pivot.add(handle);
   parent.add(pivot);
+}
+
+function buildExteriorEnvironment() {
+  const envGroup = new THREE.Group();
+
+  // 1. Full 360° Atmospheric Sky Dome (Daylight & Starry Evening)
+  skyDayTex = createSkyDomeTexture(false);
+  skyNightTex = createSkyDomeTexture(true);
+  skyDomeMat = new THREE.MeshBasicMaterial({ map: skyDayTex, side: THREE.BackSide, fog: false, depthWrite: false });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(52, 40, 24), skyDomeMat);
+  skyDome.userData.ignoreRaycast = true;
+  envGroup.add(skyDome);
+
+  // 2. Vast 3D Lush Lawn & Ground Plane (90 × 90 m) sitting just below ground floor level
+  const grassMat = new THREE.MeshStandardMaterial({ map: createGrassPBR(), roughness: 0.96, metalness: 0.0, envMapIntensity: 0.20 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(92, 92), grassMat);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.09, 0); ground.receiveShadow = true;
+  ground.userData.ignoreRaycast = true;
+  envGroup.add(ground);
+
+  // 3. Individual-Board Cedar Timber Patio Deck right outside the Sliding Patio Doors (4.1 × 2.55 m)
+  const deckWoodPBR = createWoodPBR('oak', 2, 1);
+  const deckMat = new THREE.MeshStandardMaterial({ map: deckWoodPBR.map, bumpMap: deckWoodPBR.bumpMap, bumpScale: 0.005, color: 0xb89670, roughness: 0.80 });
+  const deckSubMat = new THREE.MeshStandardMaterial({ color: 0x3b332b, roughness: 0.92 });
+  // Deck subframe base
+  const deckBase = new THREE.Mesh(new THREE.BoxGeometry(4.06, 0.06, 2.48), deckSubMat);
+  deckBase.position.set(0, -0.065, Z_REAR - 1.32); deckBase.receiveShadow = true; envGroup.add(deckBase);
+  // 16 individual spaced horizontal cedar deck boards
+  const numBoards = 16, boardD = 0.142, gap = 0.012;
+  for (let i = 0; i < numBoards; i++) {
+    const bz = Z_REAR - 0.14 - i * (boardD + gap);
+    const board = new THREE.Mesh(new RoundedBoxGeometry(4.12, 0.028, boardD, 2, 0.004), deckMat);
+    board.position.set(0, -0.022, bz);
+    board.castShadow = true; board.receiveShadow = true;
+    envGroup.add(board);
+  }
+
+  // Minimalist outdoor cedar patio bench & terracotta/limestone planters on the deck
+  const benchSeat = new THREE.Mesh(new RoundedBoxGeometry(1.18, 0.04, 0.36, 2, 0.008), deckMat);
+  benchSeat.position.set(1.38, 0.42, Z_REAR - 1.65); benchSeat.rotation.y = Math.PI / 2; benchSeat.castShadow = true; benchSeat.receiveShadow = true; envGroup.add(benchSeat);
+  [-0.48, 0.48].forEach(dz => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.045), new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.55, metalness: 0.4 }));
+    leg.position.set(1.38, 0.21, Z_REAR - 1.65 + dz); leg.castShadow = true; envGroup.add(leg);
+  });
+
+  // 4. Real 3D Slatted Horizontal Cedar Garden Fencing enclosing the Rear Garden (Left, Right, Back)
+  const fenceWoodMat = new THREE.MeshStandardMaterial({ map: deckWoodPBR.map, color: 0xac8e6c, roughness: 0.84 });
+  const fencePostMat = new THREE.MeshStandardMaterial({ color: 0x6f5b46, roughness: 0.88 });
+  const buildSlattedFence = (x1, z1, x2, z2, height = 1.85) => {
+    const dir = new THREE.Vector3(x2 - x1, 0, z2 - z1);
+    const len = dir.length();
+    const ang = Math.atan2(dir.x, dir.z);
+    const fg = new THREE.Group();
+    fg.position.set((x1 + x2) / 2, -0.09, (z1 + z2) / 2);
+    fg.rotation.y = ang;
+    // Vertical timber posts every ~2.2 m
+    const posts = Math.max(2, Math.round(len / 2.2) + 1);
+    for (let i = 0; i < posts; i++) {
+      const pz = -len / 2 + (i / (posts - 1)) * len;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.085, height + 0.06, 0.085), fencePostMat);
+      post.position.set(0, height / 2, pz); post.castShadow = true; post.receiveShadow = true; fg.add(post);
+    }
+    // Horizontal spaced cedar slats (sunlight filters authentically through gaps!)
+    const slatH = 0.095, slatGap = 0.022;
+    for (let sy = 0.09; sy < height; sy += slatH + slatGap) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.022, slatH, len), fenceWoodMat);
+      slat.position.set(0, sy, 0); slat.castShadow = true; slat.receiveShadow = true; fg.add(slat);
+    }
+    envGroup.add(fg);
+  };
+  const gLeft = -2.28, gRight = 2.28, gBack = Z_REAR - 9.4;
+  buildSlattedFence(gLeft, Z_REAR - 0.15, gLeft, gBack, 1.85);
+  buildSlattedFence(gRight, Z_REAR - 0.15, gRight, gBack, 1.85);
+  buildSlattedFence(gLeft, gBack, gRight, gBack, 1.85);
+
+  // 5. Limestone Stepping-Stone Garden Path leading down the Rear Lawn
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd2cbc0, roughness: 0.82 });
+  for (let i = 0; i < 7; i++) {
+    const st = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.04, 0.44, 2, 0.012), stoneMat);
+    st.position.set((i % 2 === 0 ? -0.14 : 0.14), -0.075, Z_REAR - 3.15 - i * 0.85);
+    st.receiveShadow = true; envGroup.add(st);
+  }
+
+  // 6. Real 3D Multi-Branching Silver Birch Trees & Natural Botanical Shrubs (organic multi-leaf clusters, zero blocky spheres!)
+  const birchMat = new THREE.MeshStandardMaterial({ map: createBirchBarkTex(), roughness: 0.85 });
+  const darkBarkMat = new THREE.MeshStandardMaterial({ color: 0x57483a, roughness: 0.92 });
+  const leafPalette = [0x3d5c33, 0x4f7341, 0x648850, 0x7c9c62, 0x2f4b28];
+  const leafMats = leafPalette.map(hex => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.68, side: THREE.DoubleSide }));
+  const leafCardGeo = new THREE.SphereGeometry(0.11, 6, 5);
+  leafCardGeo.scale(0.62, 0.14, 1.45);
+  const smallLeafGeo = new THREE.SphereGeometry(0.075, 5, 4);
+  smallLeafGeo.scale(0.55, 0.14, 1.55);
+
+  const makeOutdoorTree = (x, z, height, isBirch = true, seedVal = 1) => {
+    const tg = new THREE.Group(); tg.position.set(x, -0.09, z);
+    let s = seedVal * 9301 + 49297;
+    const r = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+    const bark = isBirch ? birchMat : darkBarkMat;
+    // Gracefully curved slender main trunk
+    const trunkCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3((r() - 0.5) * 0.35, height * 0.45, (r() - 0.5) * 0.30),
+      new THREE.Vector3((r() - 0.5) * 0.55, height * 0.90, (r() - 0.5) * 0.45)
+    );
+    const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 12, isBirch ? 0.055 : 0.085, 8, false), bark);
+    trunk.castShadow = true; trunk.receiveShadow = true; tg.add(trunk);
+
+    // 7 airy arching branches starting lower (~1.5 m up) so delicate leafy boughs frame the patio window view!
+    for (let b = 0; b < 7; b++) {
+      const u = 0.34 + (b / 7) * 0.58;
+      const a = b * 2.39996 + r() * 0.4;
+      const p0 = trunkCurve.getPoint(u);
+      const reach = (1.1 + r() * 0.85) * (1.15 - u * 0.35);
+      const pMid = new THREE.Vector3(p0.x + Math.cos(a) * reach * 0.55, p0.y + 0.35 + r() * 0.35, p0.z + Math.sin(a) * reach * 0.55);
+      const p1 = new THREE.Vector3(p0.x + Math.cos(a) * reach, p0.y + 0.25 + r() * 0.55, p0.z + Math.sin(a) * reach);
+      const bCurve = new THREE.QuadraticBezierCurve3(p0, pMid, p1);
+      const br = new THREE.Mesh(new THREE.TubeGeometry(bCurve, 6, 0.018, 5, false), bark);
+      br.castShadow = true; tg.add(br);
+
+      // Airy cluster of sculpted individual leaf blades along each branch
+      for (let i = 0; i < 16; i++) {
+        const pt = bCurve.getPoint(0.28 + r() * 0.72);
+        const lf = new THREE.Mesh(leafCardGeo, leafMats[Math.floor(r() * leafMats.length)]);
+        lf.position.set(pt.x + (r() - 0.5) * 0.52, pt.y + (r() - 0.5) * 0.36, pt.z + (r() - 0.5) * 0.52);
+        lf.rotation.set((r() - 0.5) * 1.1, r() * Math.PI * 2, (r() - 0.5) * 0.9);
+        const sc = 0.85 + r() * 0.75;
+        lf.scale.set(sc, sc, sc);
+        lf.castShadow = true;
+        tg.add(lf);
+      }
+    }
+    envGroup.add(tg);
+  };
+
+  // Multi-stem natural garden shrubs & ornamental grasses (zero giant round spheres!)
+  const makeNaturalShrub = (x, z, spread, height, seedVal, hasBlooms = false) => {
+    const sg = new THREE.Group(); sg.position.set(x, -0.09, z);
+    let s = seedVal * 4999 + 12345;
+    const r = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+    const bloomMat = new THREE.MeshStandardMaterial({ color: seedVal % 2 === 0 ? 0xe9e4da : 0x8b7ea8, roughness: 0.8 });
+    const stems = 14;
+    for (let i = 0; i < stems; i++) {
+      const ang = (i / stems) * Math.PI * 2 + r() * 0.5;
+      const rad = (0.2 + r() * 0.8) * spread;
+      const h = (0.45 + r() * 0.55) * height;
+      const tip = new THREE.Vector3(Math.cos(ang) * rad, h, Math.sin(ang) * rad);
+      const mid = new THREE.Vector3(tip.x * 0.45, h * 0.68, tip.z * 0.45);
+      const stCurve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0, 0), mid, tip);
+      for (let j = 0; j < 4; j++) {
+        const pt = stCurve.getPoint(0.35 + (j / 3) * 0.65);
+        const lf = new THREE.Mesh(smallLeafGeo, leafMats[Math.floor(r() * leafMats.length)]);
+        lf.position.set(pt.x + (r() - 0.5) * 0.14, pt.y + (r() - 0.5) * 0.08, pt.z + (r() - 0.5) * 0.14);
+        lf.rotation.set(0.25 + r() * 0.7, ang + (r() - 0.5) * 1.4, (r() - 0.5) * 0.6);
+        const sc = 0.85 + r() * 0.65; lf.scale.set(sc, sc, sc);
+        lf.castShadow = true; sg.add(lf);
+      }
+      if (hasBlooms && i % 3 === 0) {
+        const fl = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 5), bloomMat);
+        fl.position.copy(tip).add(new THREE.Vector3(0, 0.03, 0)); sg.add(fl);
+      }
+    }
+    envGroup.add(sg);
+  };
+
+  // Graceful silver birches & airy trees framing the rear courtyard & neighboring gardens
+  makeOutdoorTree(-1.85, Z_REAR - 5.2, 4.4, true, 11);
+  makeOutdoorTree( 1.92, Z_REAR - 6.8, 4.9, true, 23);
+  makeOutdoorTree(-0.45, Z_REAR - 10.4, 5.4, false, 37);
+  makeOutdoorTree(-3.80, Z_REAR - 7.8, 5.6, false, 41);
+  makeOutdoorTree( 4.10, Z_REAR - 6.2, 5.2, true, 53);
+  makeOutdoorTree( 3.20, Z_FRONT + 7.2, 4.8, true, 67);
+  makeOutdoorTree(-4.20, Z_FRONT + 6.4, 5.0, false, 79);
+
+  // Soft natural border beds of leafy shrubs, ornamental grasses & subtle white hydrangea/lavender sprigs
+  [
+    [-1.88, Z_REAR - 3.1, 0.44, 0.62, 1, true],  [-1.85, Z_REAR - 4.3, 0.50, 0.82, 2, false],
+    [-1.86, Z_REAR - 6.4, 0.48, 0.74, 3, true],  [-1.78, Z_REAR - 8.2, 0.56, 0.92, 4, false],
+    [ 1.88, Z_REAR - 3.3, 0.46, 0.66, 5, true],  [ 1.86, Z_REAR - 4.7, 0.52, 0.84, 6, false],
+    [ 1.82, Z_REAR - 6.2, 0.46, 0.70, 7, true],  [ 1.78, Z_REAR - 8.4, 0.55, 0.88, 8, false],
+    [-0.95, Z_REAR - 8.9, 0.56, 0.82, 9, true],  [ 0.55, Z_REAR - 8.8, 0.58, 0.90, 10, true]
+  ].forEach(([sx, sz, sp, sh, sv, bl]) => makeNaturalShrub(sx, sz, sp, sh, sv, bl));
+
+  // Two sculptural outdoor ceramic planters framing the sliding patio deck edges (with real leafy rosemary/olive sprigs!)
+  [[-1.68, Z_REAR - 1.95], [1.68, Z_REAR - 0.62]].forEach(([px, pz], idx) => {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.42, 18), new THREE.MeshStandardMaterial({ color: idx === 0 ? 0xc2b6a4 : 0xb36c4e, roughness: 0.80 }));
+    pot.position.set(px, 0.20, pz); pot.castShadow = true; pot.receiveShadow = true; envGroup.add(pot);
+    makeNaturalShrub(px, pz, 0.26, 0.85, 90 + idx, false);
+  });
+
+  // Warm outdoor deck bollard lantern (glows gently in Evening mode)
+  const bollardBody = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.42, 12), new THREE.MeshStandardMaterial({ color: 0x26292d, roughness: 0.5 }));
+  bollardBody.position.set(-1.72, 0.20, Z_REAR - 2.32); envGroup.add(bollardBody);
+  const bollardBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0d4, emissive: 0xffb34e, emissiveIntensity: 0 });
+  const bollardBulb = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.09, 12), bollardBulbMat);
+  bollardBulb.position.set(-1.72, 0.44, Z_REAR - 2.32); envGroup.add(bollardBulb);
+  houseNightBulbs.push(bollardBulbMat);
+  const deckLight = new THREE.PointLight(0xffb454, 0, 5.5, 1.6);
+  deckLight.position.set(-1.72, 0.55, Z_REAR - 2.32); envGroup.add(deckLight);
+  houseNightLights.push({ light: deckLight, intensity: 1.6 });
+
+  // 7. Front Garden Pathway, Low Boxwood Hedge, Sidewalk & Distant Neighborhood Context (outside Kitchen & Bed 2!)
+  const frontPath = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.04, 4.0), stoneMat);
+  frontPath.position.set(-0.46, -0.075, Z_PORCH + 2.0); frontPath.receiveShadow = true; envGroup.add(frontPath);
+  const sidewalk = new THREE.Mesh(new THREE.BoxGeometry(36, 0.05, 1.8), new THREE.MeshStandardMaterial({ color: 0xc5bfb5, roughness: 0.88 }));
+  sidewalk.position.set(0, -0.07, Z_PORCH + 4.8); sidewalk.receiveShadow = true; envGroup.add(sidewalk);
+  const street = new THREE.Mesh(new THREE.PlaneGeometry(48, 7.5), new THREE.MeshStandardMaterial({ color: 0x5c6066, roughness: 0.92 }));
+  street.rotation.x = -Math.PI / 2; street.position.set(0, -0.085, Z_PORCH + 9.4); street.receiveShadow = true; envGroup.add(street);
+  // Low trimmed front garden hedge
+  const hedge = new THREE.Mesh(new RoundedBoxGeometry(2.1, 0.78, 0.42, 3, 0.12), leafMats[0]);
+  hedge.position.set(1.05, 0.30, Z_PORCH + 3.55); hedge.castShadow = true; hedge.receiveShadow = true; envGroup.add(hedge);
+
+  // Subtle distant neighboring UK terraced houses set well back beyond the rear gardens & trees + across the front street
+  const neighborWall = new THREE.MeshStandardMaterial({ color: 0xd9d3c8, roughness: 0.94 });
+  const neighborBrick = new THREE.MeshStandardMaterial({ color: 0xc2ae9a, roughness: 0.92 });
+  const roofSlate = new THREE.MeshStandardMaterial({ color: 0x5c636c, roughness: 0.88 });
+  const winSoft = new THREE.MeshStandardMaterial({ color: 0x526170, roughness: 0.3, metalness: 0.2 });
+
+  const makeNeighborRow = (zPos, faceDir) => {
+    for (let i = -2; i <= 2; i++) {
+      const nx = i * 5.2;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(5.1, 5.2, 4.8), i % 2 === 0 ? neighborWall : neighborBrick);
+      body.position.set(nx, 2.51, zPos); envGroup.add(body);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 2.0, 4), roofSlate);
+      roof.rotation.y = Math.PI / 4; roof.scale.set(1.02, 1.0, 0.96);
+      roof.position.set(nx, 6.10, zPos); envGroup.add(roof);
+      [-1.15, 1.15].forEach(wx => {
+        [1.5, 3.6].forEach(wy => {
+          const w = new THREE.Mesh(new THREE.PlaneGeometry(1.10, 1.25), winSoft);
+          w.position.set(nx + wx, wy, zPos + faceDir * 2.41);
+          if (faceDir < 0) w.rotation.y = Math.PI;
+          envGroup.add(w);
+        });
+      });
+    }
+  };
+  makeNeighborRow(Z_REAR - 24.5, 1);   // Distant homes softly misted behind rear garden trees
+  makeNeighborRow(Z_PORCH + 18.5, -1); // Distant homes across the front street
+
+  scene.add(envGroup);
 }
 
 function buildGroundFloorShell() {
@@ -1741,31 +2025,8 @@ function buildGroundFloorShell() {
     }
   });
 
-  // Exterior Timber Terrace & Garden Backdrop (always visible in scene!)
-  const deckWood = createWoodPBR('oak', 3, 2);
-  const terrace = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.08, 2.5), new THREE.MeshStandardMaterial({ map: deckWood.map, roughness: 0.85, color: 0xb79b79 }));
-  terrace.position.set(0, -0.05, Z_REAR - 1.38); terrace.receiveShadow = true;
-  scene.add(terrace);
-
-  // Soft feathered daylight sunlight pool on oak floor
-  const beamC = document.createElement('canvas'); beamC.width = 512; beamC.height = 512;
-  const bCtx = beamC.getContext('2d');
-  const bg = bCtx.createRadialGradient(256, 256, 30, 256, 256, 240);
-  bg.addColorStop(0, 'rgba(255,244,214,0.22)'); bg.addColorStop(0.55, 'rgba(255,242,210,0.09)'); bg.addColorStop(1, 'rgba(255,240,200,0)');
-  bCtx.fillStyle = bg; bCtx.fillRect(0, 0, 512, 512);
-  sunBeamMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.3, 2.8),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(beamC), transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false })
-  );
-  sunBeamMesh.rotation.x = -Math.PI / 2; sunBeamMesh.position.set(0.25, 0.004, -0.95); sunBeamMesh.userData.ignoreRaycast = true;
-  groundFloorGroup.add(sunBeamMesh);
-
-  gardenDayTex = createGardenBackdrop(false);
-  gardenNightTex = createGardenBackdrop(true);
-  skyBackdropMat = new THREE.MeshBasicMaterial({ map: gardenDayTex, side: THREE.DoubleSide });
-  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(11.5, 6.2), skyBackdropMat);
-  backdrop.position.set(0, 2.3, Z_REAR - 3.6);
-  scene.add(backdrop);
+  // REAL 3D ARCHITECTURAL EXTERIOR ENVIRONMENT & 360° SKY DOME (replaces flat 2D backdrop wall!)
+  buildExteriorEnvironment();
 
   // 4. RECEPTION SOUTH PARTITION WALL (Z = Z_REC_SOUTH = +2.31)
   // Left segment (behind stairs): -1.865 .. -0.96
@@ -3012,11 +3273,14 @@ function setLighting(night) {
   const btnDay = document.getElementById('btn-day'), btnNight = document.getElementById('btn-night');
   if (isNight) {
     btnDay.className = 'btn'; btnNight.className = 'btn active-night';
-    scene.background.setHex(0x111724); scene.environment = envNightTex;
-    if (skyBackdropMat) skyBackdropMat.map = gardenNightTex;
-    if (sunBeamMesh) sunBeamMesh.visible = false;
-    hemiLight.color.setHex(0x3a4a68); hemiLight.groundColor.setHex(0x3a281a); hemiLight.intensity = 0.24; ambientLight.intensity = 0.08;
-    sunLight.color.setHex(0x6c88b8); sunLight.intensity = 0.20; windowFillLight.intensity = 0.12; warmBounceLight.intensity = 0.25;
+    scene.background.setHex(0x0c1322);
+    scene.fog = new THREE.FogExp2(0x0d1524, 0.019);
+    scene.environment = envNightTex;
+    if (skyDomeMat) { skyDomeMat.map = skyNightTex; skyDomeMat.needsUpdate = true; }
+    hemiLight.color.setHex(0x3a4a68); hemiLight.groundColor.setHex(0x3a281a); hemiLight.intensity = 0.24; ambientLight.intensity = 0.07;
+    sunLight.color.setHex(0x6c88b8); sunLight.intensity = 0.22;
+    if (windowFillLight) windowFillLight.intensity = 0.08;
+    if (frontSkyFill) frontSkyFill.intensity = 0.06;
     pendantLights.forEach(l => { l.intensity = 3.2; }); pendantUpLights.forEach(l => { l.intensity = 1.1; });
     phLight.intensity = 1.5; phSpotLight.intensity = 1.6;
     sideboardLampLight.intensity = 1.15; sideboardSpotLight.intensity = 1.2; consoleLampLight.intensity = 0.95;
@@ -3026,14 +3290,17 @@ function setLighting(night) {
     houseNightLights.forEach(h => { h.light.intensity = h.intensity; });
     houseNightBulbs.forEach(m => { m.emissiveIntensity = 1.35; });
     nightGlowSprites.forEach(s => { s.material.opacity = 0.85; });
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.06;
   } else {
     btnDay.className = 'btn active-warm'; btnNight.className = 'btn';
-    scene.background.setHex(0xd6ddd8); scene.environment = envDayTex;
-    if (skyBackdropMat) skyBackdropMat.map = gardenDayTex;
-    if (sunBeamMesh) sunBeamMesh.visible = true;
-    hemiLight.color.setHex(0xdce8f7); hemiLight.groundColor.setHex(0xb69a78); hemiLight.intensity = 0.56; ambientLight.intensity = 0.16;
-    sunLight.color.setHex(0xffebd0); sunLight.intensity = 1.85; windowFillLight.intensity = 1.5; warmBounceLight.intensity = 0.42;
+    scene.background.setHex(0xcfe0ee);
+    scene.fog = new THREE.FogExp2(0xd8e4ed, 0.0135);
+    scene.environment = envDayTex;
+    if (skyDomeMat) { skyDomeMat.map = skyDayTex; skyDomeMat.needsUpdate = true; }
+    hemiLight.color.setHex(0xd0e4fa); hemiLight.groundColor.setHex(0xaa9375); hemiLight.intensity = 0.76; ambientLight.intensity = 0.10;
+    sunLight.color.setHex(0xfff1da); sunLight.intensity = 2.55;
+    if (windowFillLight) windowFillLight.intensity = 0.52;
+    if (frontSkyFill) frontSkyFill.intensity = 0.34;
     pendantLights.forEach(l => { l.intensity = 0; }); pendantUpLights.forEach(l => { l.intensity = 0; });
     phLight.intensity = 0; phSpotLight.intensity = 0;
     sideboardLampLight.intensity = 0; sideboardSpotLight.intensity = 0; consoleLampLight.intensity = 0;
@@ -3043,9 +3310,8 @@ function setLighting(night) {
     houseNightLights.forEach(h => { h.light.intensity = 0; });
     houseNightBulbs.forEach(m => { m.emissiveIntensity = 0; });
     nightGlowSprites.forEach(s => { s.material.opacity = 0; });
-    renderer.toneMappingExposure = 0.92;
+    renderer.toneMappingExposure = 0.96;
   }
-  if (skyBackdropMat) skyBackdropMat.needsUpdate = true;
 }
 
 const CAMERA_PRESETS = {
@@ -3386,7 +3652,7 @@ function init() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xd6ddd8);
 
-  camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.08, 60);
+  camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.08, 120);
   camera.position.copy(CAMERA_PRESETS.doorway.pos);
 
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
