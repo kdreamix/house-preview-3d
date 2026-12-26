@@ -341,37 +341,78 @@
           <span>Retrostar 4-Seater Sofa</span>
           <span class="section-badge" id="sofa-color-label">Sun Yellow · NL21</span>
         </div>
-        <div class="swatch-grid" id="sofa-swatches">
-          <button class="swatch-btn active" data-sofa="sun_yellow" title="Sun Yellow / Sonnengelb (NL21)">
+        <div class="grid-2" style="margin-bottom:6px;">
+          <button class="btn fabric-tab-btn active" data-fabtab="newlife">New Life (6)</button>
+          <button class="btn fabric-tab-btn" data-fabtab="wool">Wool Line (6)</button>
+        </div>
+
+        <div class="swatch-grid" id="sofa-swatches-newlife">
+          <button class="swatch-btn active" data-sofa="sun_yellow" title="New Life · Sun Yellow / Sonnengelb (NL21)">
             <span class="swatch-chip" style="background-color:#B5943C;"></span>
             <span class="swatch-name">Sun Yellow</span>
             <span class="swatch-code">NL21</span>
           </button>
-          <button class="swatch-btn" data-sofa="alabaster" title="Alabaster (NL10)">
+          <button class="swatch-btn" data-sofa="alabaster" title="New Life · Alabaster (NL10)">
             <span class="swatch-chip" style="background-color:#D7D4C5;"></span>
             <span class="swatch-name">Alabaster</span>
             <span class="swatch-code">NL10</span>
           </button>
-          <button class="swatch-btn" data-sofa="terracotta" title="Terracotta / Terrakotta (NL25)">
+          <button class="swatch-btn" data-sofa="terracotta" title="New Life · Terracotta / Terrakotta (NL25)">
             <span class="swatch-chip" style="background-color:#632924;"></span>
             <span class="swatch-name">Terracotta</span>
             <span class="swatch-code">NL25</span>
           </button>
-          <button class="swatch-btn" data-sofa="opal_green" title="Opal Green / Opalgrün (NL52)">
+          <button class="swatch-btn" data-sofa="opal_green" title="New Life · Opal Green / Opalgrün (NL52)">
             <span class="swatch-chip" style="background-color:#243E32;"></span>
             <span class="swatch-name">Opal Green</span>
             <span class="swatch-code">NL52</span>
           </button>
-          <button class="swatch-btn" data-sofa="cobalt_blue" title="Cobalt Blue / Kobaltblau (NL60)">
+          <button class="swatch-btn" data-sofa="cobalt_blue" title="New Life · Cobalt Blue / Kobaltblau (NL60)">
             <span class="swatch-chip" style="background-color:#1B3152;"></span>
             <span class="swatch-name">Cobalt Blue</span>
             <span class="swatch-code">NL60</span>
           </button>
-          <button class="swatch-btn" data-sofa="rock_gray" title="Rock Gray / Felsengrau (NL72)">
+          <button class="swatch-btn" data-sofa="rock_gray" title="New Life · Rock Gray / Felsengrau (NL72)">
             <span class="swatch-chip" style="background-color:#535A61;"></span>
             <span class="swatch-name">Rock Gray</span>
             <span class="swatch-code">NL72</span>
           </button>
+        </div>
+
+        <div class="swatch-grid" id="sofa-swatches-wool" style="display:none;">
+          <button class="swatch-btn" data-sofa="wool_ink_blue" title="Wool Line · Ink Blue / Tintenblau (W440)">
+            <span class="swatch-chip" style="background-color:#172136;"></span>
+            <span class="swatch-name">Ink Blue</span>
+            <span class="swatch-code">W440</span>
+          </button>
+          <button class="swatch-btn" data-sofa="wool_mustard" title="Wool Line · Mustard Yellow / Senfgelb (W347)">
+            <span class="swatch-chip" style="background-color:#A98B2B;"></span>
+            <span class="swatch-name">Mustard</span>
+            <span class="swatch-code">W347</span>
+          </button>
+          <button class="swatch-btn" data-sofa="wool_stone_gray" title="Wool Line · Stone Gray / Steingrau (W6)">
+            <span class="swatch-chip" style="background-color:#9EA3AC;"></span>
+            <span class="swatch-name">Stone Gray</span>
+            <span class="swatch-code">W6</span>
+          </button>
+          <button class="swatch-btn" data-sofa="wool_spring_green" title="Wool Line · Spring Green / Frühlingsgrün (W546)">
+            <span class="swatch-chip" style="background-color:#6B7E58;"></span>
+            <span class="swatch-name">Spring Grn</span>
+            <span class="swatch-code">W546</span>
+          </button>
+          <button class="swatch-btn" data-sofa="wool_leaf_green" title="Wool Line · Leaf Green / Blattgrün (W578)">
+            <span class="swatch-chip" style="background-color:#1E462A;"></span>
+            <span class="swatch-name">Leaf Green</span>
+            <span class="swatch-code">W578</span>
+          </button>
+          <button class="swatch-btn" data-sofa="wool_fire_red" title="Wool Line · Fire Red / Feuerrot (W839)">
+            <span class="swatch-chip" style="background-color:#B12A22;"></span>
+            <span class="swatch-name">Fire Red</span>
+            <span class="swatch-code">W839</span>
+          </button>
+        </div>
+
+        <div class="swatch-grid" style="margin-top:5px;">
           <button class="swatch-btn swatch-btn-wide" data-sofa="black_leather" title="Black Leather / Leder Schwarz (Full-Grain)">
             <span style="display:flex;align-items:center;gap:7px;">
               <span class="swatch-chip-leather"></span>
@@ -539,15 +580,24 @@ const BOUNDS_RECEPTION = { minX: -HALF_W, maxX: HALF_W, minZ: Z_REAR, maxZ: Z_RE
 const BOUNDS_BED1      = { minX: -HALF_W, maxX: HALF_W, minZ: Z_REAR, maxZ: Z_BED1_S };
 const BOUNDS_BED2      = { minX: -HALF_W, maxX: HALF_W, minZ: Z_BED2_N, maxZ: Z_FRONT };
 
-// All 6 Sternzeit Design Retrostar 4-Seater "New Life" Fabric Colors + Full-Grain Black Leather
+// Sternzeit Design Retrostar 4-Seater: New Life (6) + Wool Line (6, 100% virgin wool) + Full-Grain Black Leather
 const SOFA_COLORS = {
-  sun_yellow:    { name: 'Sun Yellow',    de: 'Sonnengelb',    code: 'NL21',    base: '#b5943c', hi: '#c9aa54', lo: '#8c6e26', sheen: '#ebd38c' },
-  alabaster:     { name: 'Alabaster',     de: 'Alabaster',     code: 'NL10',    base: '#d7d4c5', hi: '#e6e3d8', lo: '#b5b09f', sheen: '#f5f3ea' },
-  terracotta:    { name: 'Terracotta',    de: 'Terrakotta',    code: 'NL25',    base: '#632924', hi: '#7c3831', lo: '#441a16', sheen: '#a85a50' },
-  opal_green:    { name: 'Opal Green',    de: 'Opalgrün',      code: 'NL52',    base: '#243e32', hi: '#325344', lo: '#162920', sheen: '#537a68' },
-  cobalt_blue:   { name: 'Cobalt Blue',   de: 'Kobaltblau',    code: 'NL60',    base: '#1b3152', hi: '#27446e', lo: '#112038', sheen: '#4c6d9c' },
-  rock_gray:     { name: 'Rock Gray',     de: 'Felsengrau',    code: 'NL72',    base: '#535a61', hi: '#676f78', lo: '#3a4046', sheen: '#8a929b' },
-  black_leather: { name: 'Black Leather', de: 'Leder Schwarz', code: 'Leather', base: '#1a1b1e', hi: '#2b2e33', lo: '#0d0e10', sheen: '#42474f', isLeather: true }
+  // New Life (recycled PET flatweave)
+  sun_yellow:        { name: 'Sun Yellow',     de: 'Sonnengelb',    code: 'NL21',    base: '#b5943c', hi: '#c9aa54', lo: '#8c6e26', sheen: '#ebd38c' },
+  alabaster:         { name: 'Alabaster',      de: 'Alabaster',     code: 'NL10',    base: '#d7d4c5', hi: '#e6e3d8', lo: '#b5b09f', sheen: '#f5f3ea' },
+  terracotta:        { name: 'Terracotta',     de: 'Terrakotta',    code: 'NL25',    base: '#632924', hi: '#7c3831', lo: '#441a16', sheen: '#a85a50' },
+  opal_green:        { name: 'Opal Green',     de: 'Opalgrün',      code: 'NL52',    base: '#243e32', hi: '#325344', lo: '#162920', sheen: '#537a68' },
+  cobalt_blue:       { name: 'Cobalt Blue',    de: 'Kobaltblau',    code: 'NL60',    base: '#1b3152', hi: '#27446e', lo: '#112038', sheen: '#4c6d9c' },
+  rock_gray:         { name: 'Rock Gray',      de: 'Felsengrau',    code: 'NL72',    base: '#535a61', hi: '#676f78', lo: '#3a4046', sheen: '#8a929b' },
+  // Wool Line (100% Virgin Wool, 467 g/m² melange felt-weave)
+  wool_ink_blue:     { name: 'Ink Blue',       de: 'Tintenblau',    code: 'W440',    base: '#172136', hi: '#283857', lo: '#0d1424', sheen: '#3d5178', isWool: true },
+  wool_mustard:      { name: 'Mustard Yellow', de: 'Senfgelb',      code: 'W347',    base: '#a98b2b', hi: '#c4a746', lo: '#7d6319', sheen: '#e0c66c', isWool: true },
+  wool_stone_gray:   { name: 'Stone Gray',     de: 'Steingrau',     code: 'W6',      base: '#9ea3ac', hi: '#bac0c9', lo: '#787e88', sheen: '#d4d9e0', isWool: true },
+  wool_spring_green: { name: 'Spring Green',   de: 'Frühlingsgrün', code: 'W546',    base: '#6b7e58', hi: '#859970', lo: '#4d5e3e', sheen: '#a1b58d', isWool: true },
+  wool_leaf_green:   { name: 'Leaf Green',     de: 'Blattgrün',     code: 'W578',    base: '#1e462a', hi: '#2e603d', lo: '#122c1a', sheen: '#4a805a', isWool: true },
+  wool_fire_red:     { name: 'Fire Red',       de: 'Feuerrot',      code: 'W839',    base: '#b12a22', hi: '#cc443b', lo: '#821a14', sheen: '#e36b63', isWool: true },
+  // Full-Grain Leather
+  black_leather:     { name: 'Black Leather',  de: 'Leder Schwarz', code: 'Leather', base: '#1a1b1e', hi: '#2b2e33', lo: '#0d0e10', sheen: '#42474f', isLeather: true }
 };
 
 const SOFA_LEGS = {
@@ -903,6 +953,38 @@ function createNewLifeFabricPBR(colorKey) {
     const bumpMap = new THREE.CanvasTexture(cBmp); bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping; bumpMap.repeat.set(5, 3);
     const roughnessMap = new THREE.CanvasTexture(cRgh); roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping; roughnessMap.repeat.set(5, 3);
     return (sofaTextureCache[colorKey] = { map, bumpMap, roughnessMap });
+  }
+
+  if (cfg.isWool) {
+    // 100% Virgin Wool (467 g/m²): thicker brushed/felted multi-tone heather wool melange
+    ctxC.fillStyle = cfg.base; ctxC.fillRect(0, 0, size, size);
+    ctxB.fillStyle = '#808080'; ctxB.fillRect(0, 0, size, size);
+    let seed = 9187;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    // Soft felted tonal clouds
+    for (let i = 0; i < 60; i++) {
+      const x = rand() * size, y = rand() * size, r = 18 + rand() * 44;
+      const g = ctxC.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, i % 2 === 0 ? cfg.hi : cfg.lo);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctxC.globalAlpha = 0.14;
+      ctxC.fillStyle = g; ctxC.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // Heavier organic felted wool fibers (multi-directional micro-nap + heather flecks)
+    for (let i = 0; i < 11000; i++) {
+      const x = rand() * size, y = rand() * size, ang = rand() * Math.PI * 2, len = 3 + rand() * 7;
+      ctxC.strokeStyle = rand() > 0.48 ? cfg.hi : cfg.lo;
+      ctxC.globalAlpha = 0.24 + rand() * 0.22;
+      ctxC.lineWidth = 1.2 + rand() * 1.1;
+      ctxC.beginPath(); ctxC.moveTo(x, y); ctxC.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len); ctxC.stroke();
+      const bv = 96 + Math.floor(rand() * 98);
+      ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
+      ctxB.fillRect(x, y, 2.5, 2.5);
+    }
+    ctxC.globalAlpha = 1.0;
+    const map = new THREE.CanvasTexture(cCol); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(5, 3); map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(cBmp); bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping; bumpMap.repeat.set(5, 3);
+    return (sofaTextureCache[colorKey] = { map, bumpMap });
   }
 
   ctxC.fillStyle = cfg.base; ctxC.fillRect(0, 0, size, size);
@@ -2220,16 +2302,31 @@ function buildSofa() {
   registerMovable('sofa', 'Retrostar 4-Seater Sofa', group, 1.00, 0.45);
 }
 
+function setFabricTab(tab) {
+  const nl = document.getElementById('sofa-swatches-newlife');
+  const wl = document.getElementById('sofa-swatches-wool');
+  if (nl) nl.style.display = tab === 'newlife' ? 'grid' : 'none';
+  if (wl) wl.style.display = tab === 'wool' ? 'grid' : 'none';
+  document.querySelectorAll('.fabric-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.fabtab === tab));
+}
+
 function setSofaColor(colorKey) {
   if (!SOFA_COLORS[colorKey]) return;
   currentSofaColor = colorKey;
   const cfg = SOFA_COLORS[colorKey];
+  if (cfg.isWool) setFabricTab('wool');
+  else if (!cfg.isLeather) setFabricTab('newlife');
+
   if (sofaFabricMat) {
     const pbr = createNewLifeFabricPBR(colorKey);
     sofaFabricMat.map = pbr.map; sofaFabricMat.bumpMap = pbr.bumpMap; sofaFabricMat.roughnessMap = pbr.roughnessMap || null;
     if (cfg.isLeather) {
       sofaFabricMat.bumpScale = 0.0045; sofaFabricMat.roughness = 0.42; sofaFabricMat.metalness = 0.04;
       sofaFabricMat.clearcoat = 0.30; sofaFabricMat.clearcoatRoughness = 0.38; sofaFabricMat.sheen = 0.0; sofaFabricMat.envMapIntensity = 0.92;
+    } else if (cfg.isWool) {
+      sofaFabricMat.bumpScale = 0.012; sofaFabricMat.roughness = 0.95; sofaFabricMat.metalness = 0.0;
+      sofaFabricMat.clearcoat = 0.0; sofaFabricMat.sheen = 0.78; sofaFabricMat.sheenRoughness = 0.88;
+      sofaFabricMat.sheenColor.set(cfg.sheen); sofaFabricMat.envMapIntensity = 0.22;
     } else {
       sofaFabricMat.bumpScale = 0.008; sofaFabricMat.roughness = 0.90; sofaFabricMat.metalness = 0.0;
       sofaFabricMat.clearcoat = 0.0; sofaFabricMat.sheen = 0.55; sofaFabricMat.sheenRoughness = 0.78;
@@ -2239,9 +2336,9 @@ function setSofaColor(colorKey) {
   }
   if (sofaPipingMat) {
     sofaPipingMat.color.set(cfg.isLeather ? '#141518' : cfg.lo);
-    sofaPipingMat.roughness = cfg.isLeather ? 0.34 : 0.85;
+    sofaPipingMat.roughness = cfg.isLeather ? 0.34 : (cfg.isWool ? 0.94 : 0.85);
     sofaPipingMat.clearcoat = cfg.isLeather ? 0.32 : 0.0;
-    sofaPipingMat.sheen = cfg.isLeather ? 0.0 : 0.4;
+    sofaPipingMat.sheen = cfg.isLeather ? 0.0 : (cfg.isWool ? 0.7 : 0.4);
     sofaPipingMat.sheenColor.set(cfg.sheen); sofaPipingMat.needsUpdate = true;
   }
   const lbl = document.getElementById('sofa-color-label');
@@ -3255,6 +3352,7 @@ function bindUI() {
   document.getElementById('btn-night').addEventListener('click', () => setLighting(true));
   document.querySelectorAll('.cam-btn').forEach(btn => btn.addEventListener('click', () => moveToCameraPreset(btn.dataset.cam)));
 
+  document.querySelectorAll('.fabric-tab-btn').forEach(btn => btn.addEventListener('click', () => setFabricTab(btn.dataset.fabtab)));
   document.querySelectorAll('.swatch-btn').forEach(btn => btn.addEventListener('click', () => setSofaColor(btn.dataset.sofa)));
   document.querySelectorAll('.leg-btn').forEach(btn => btn.addEventListener('click', () => setSofaLegs(btn.dataset.legs)));
   document.querySelectorAll('.piping-btn').forEach(btn => btn.addEventListener('click', () => setSofaPiping(btn.dataset.piping === 'yes')));
