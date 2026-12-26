@@ -798,8 +798,8 @@ function createHerringbonePBR() {
     const t = new THREE.CanvasTexture(canvas);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.center.set(0.5, 0.5);
-    t.rotation = Math.PI / 4;
-    // Wide bold Scandinavian herringbone scaled accurately for 3.73 x 4.62 m Reception Room
+    t.rotation = -Math.PI / 4;
+    // Wide bold Scandinavian herringbone pointing lengthwise directly toward the patio & front windows
     t.repeat.set(1.15, 1.42);
     t.anisotropy = 8;
     if (isColor) t.colorSpace = THREE.SRGBColorSpace;
@@ -2799,7 +2799,7 @@ function setLighting(night) {
 }
 
 const CAMERA_PRESETS = {
-  doorway:    { floor: 'ground', pos: new THREE.Vector3(-0.75, 1.50,  2.10), look: new THREE.Vector3( 0.08, 0.86, -1.60) },
+  doorway:    { floor: 'ground', pos: new THREE.Vector3(-0.22, 1.50,  2.02), look: new THREE.Vector3( 0.02, 0.86, -1.60) },
   patio:      { floor: 'ground', pos: new THREE.Vector3( 1.48, 1.58, -1.92), look: new THREE.Vector3(-0.22, 0.78,  1.25) },
   kitchen:    { floor: 'ground', pos: new THREE.Vector3( 0.42, 1.58,  2.62), look: new THREE.Vector3( 1.15, 0.92,  4.45) },
   groundplan: { floor: 'ground', pos: new THREE.Vector3( 0.00, 11.40, 2.85), look: new THREE.Vector3( 0.00, 0.00,  2.10) },
