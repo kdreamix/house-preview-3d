@@ -797,10 +797,10 @@ function createHerringbonePBR() {
   const setup = (canvas, isColor) => {
     const t = new THREE.CanvasTexture(canvas);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.center.set(0.5, 0.5);
+    t.center.set(0, 0);
     t.rotation = -Math.PI / 4;
-    // Wide bold Scandinavian herringbone pointing lengthwise directly toward the patio & front windows
-    t.repeat.set(1.15, 1.42);
+    // Uniform 1:1 repeat — physical plank size is governed by world-space UVs so every room matches 100%
+    t.repeat.set(1, 1);
     t.anisotropy = 8;
     if (isColor) t.colorSpace = THREE.SRGBColorSpace;
     return t;
@@ -1573,12 +1573,33 @@ function buildGroundFloorShell() {
   const PT = 0.10; // interior partition thickness
 
   // 1. RECEPTION ROOM FLOOR (3.73 x 4.62 m) + HALLWAY & PORCH OAK FLOOR
-  const recFloor = new THREE.Mesh(new THREE.PlaneGeometry(HOUSE_W, Z_REC_SOUTH - Z_REAR), sharedFloorMat);
-  recFloor.rotation.x = -Math.PI / 2; recFloor.position.set(0, 0, (Z_REAR + Z_REC_SOUTH) / 2); recFloor.receiveShadow = true;
+  // World-space UVs guarantee identical physical herringbone plank size & seamless alignment through the doorway!
+  const applyWorldFloorUVs = (geo, cx, cz, tileMeters = 3.25) => {
+    const pos = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = cx + pos.getX(i);
+      const wz = cz - pos.getY(i); // PlaneGeometry +Y becomes -Z after rotation.x = -PI/2
+      uv.setXY(i, wx / tileMeters, -wz / tileMeters);
+    }
+    uv.needsUpdate = true;
+    return geo;
+  };
+
+  const recCZ = (Z_REAR + Z_REC_SOUTH) / 2;
+  const recFloor = new THREE.Mesh(
+    applyWorldFloorUVs(new THREE.PlaneGeometry(HOUSE_W, Z_REC_SOUTH - Z_REAR), 0, recCZ),
+    sharedFloorMat
+  );
+  recFloor.rotation.x = -Math.PI / 2; recFloor.position.set(0, 0, recCZ); recFloor.receiveShadow = true;
   groundFloorGroup.add(recFloor);
 
-  const hallFloor = new THREE.Mesh(new THREE.PlaneGeometry(X_HALL_R - (-HALF_W), Z_PORCH - Z_REC_SOUTH), sharedFloorMat);
-  hallFloor.rotation.x = -Math.PI / 2; hallFloor.position.set((-HALF_W + X_HALL_R) / 2, 0, (Z_REC_SOUTH + Z_PORCH) / 2); hallFloor.receiveShadow = true;
+  const hallCX = (-HALF_W + X_HALL_R) / 2;
+  const hallCZ = (Z_REC_SOUTH + Z_PORCH) / 2;
+  const hallFloor = new THREE.Mesh(
+    applyWorldFloorUVs(new THREE.PlaneGeometry(X_HALL_R - (-HALF_W), Z_PORCH - Z_REC_SOUTH), hallCX, hallCZ),
+    sharedFloorMat
+  );
+  hallFloor.rotation.x = -Math.PI / 2; hallFloor.position.set(hallCX, 0, hallCZ); hallFloor.receiveShadow = true;
   groundFloorGroup.add(hallFloor);
 
   // 2. KITCHEN FLOOR (1.83 x 2.92 m) — warm pale architectural limestone tile
