@@ -2396,45 +2396,177 @@ function setRugStyle(style) {
   document.querySelectorAll('.rug-style-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.rug === style));
 }
 
+function createMangoWoodPBR() {
+  // Authentic Tikamoon Lazare 6-stave laminated solid mango wood (warm golden-to-medium walnut brown, matte varnish)
+  const w = 1024, h = 512;
+  const cCol = document.createElement('canvas'), cBmp = document.createElement('canvas');
+  cCol.width = cBmp.width = w; cCol.height = cBmp.height = h;
+  const ctxC = cCol.getContext('2d'), ctxB = cBmp.getContext('2d');
+  ctxB.fillStyle = '#808080'; ctxB.fillRect(0, 0, w, h);
+
+  const staves = [
+    { base: '#9b7353', dark: '#6d4a30', hi: '#b58d69' },
+    { base: '#8c6446', dark: '#5e3e27', hi: '#a67d5b' },
+    { base: '#a57c59', dark: '#755035', hi: '#be9672' },
+    { base: '#906849', dark: '#634229', hi: '#aa815f' },
+    { base: '#9e7554', dark: '#6e4b31', hi: '#b78f6c' },
+    { base: '#886042', dark: '#5b3b24', hi: '#a37a58' }
+  ];
+  const staveH = h / staves.length;
+  let seed = 5090;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+
+  staves.forEach((st, idx) => {
+    const y0 = idx * staveH;
+    ctxC.fillStyle = st.base;
+    ctxC.fillRect(0, y0, w, staveH);
+
+    // Contrasting open-pore mango wood grain streaks & subtle cathedral waves inside each stave
+    ctxC.save();
+    ctxC.beginPath(); ctxC.rect(0, y0, w, staveH); ctxC.clip();
+    for (let i = 0; i < 48; i++) {
+      const gy = y0 + (i / 48) * staveH;
+      const amp = 3 + rand() * 8;
+      ctxC.strokeStyle = i % 3 === 0 ? st.hi : st.dark;
+      ctxC.globalAlpha = 0.14 + rand() * 0.20;
+      ctxC.lineWidth = 1.0 + rand() * 2.2;
+      ctxC.beginPath();
+      ctxC.moveTo(0, gy);
+      ctxC.bezierCurveTo(w * 0.33, gy + amp, w * 0.66, gy - amp, w, gy + (rand() - 0.5) * 4);
+      ctxC.stroke();
+
+      const bv = 95 + Math.floor(rand() * 75);
+      ctxB.strokeStyle = `rgb(${bv},${bv},${bv})`;
+      ctxB.lineWidth = 1.2;
+      ctxB.beginPath(); ctxB.moveTo(0, gy); ctxB.lineTo(w, gy); ctxB.stroke();
+    }
+    // Fine open-pore wood flecks
+    for (let p = 0; p < 420; p++) {
+      ctxC.fillStyle = st.dark;
+      ctxC.globalAlpha = 0.22;
+      ctxC.fillRect(rand() * w, y0 + rand() * staveH, 5 + rand() * 14, 1.1);
+    }
+    ctxC.restore();
+
+    // Crisp hairline glue-joint line between laminated solid mango wood staves
+    if (idx > 0) {
+      ctxC.globalAlpha = 0.35;
+      ctxC.fillStyle = '#4a2f1d';
+      ctxC.fillRect(0, y0, w, 1.5);
+    }
+  });
+  ctxC.globalAlpha = 1.0;
+
+  const map = new THREE.CanvasTexture(cCol);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 8; map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(cBmp);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  return { map, bumpMap };
+}
+
+// Tikamoon Lazare Solid Mango Wood Table (180 × 90 × 77 cm, barrel/tonneau top, 4 splayed mango compass legs)
 function buildLazareDiningSet() {
   const group = new THREE.Group();
-  group.add(createContactShadow(1.88, 1.30, 0.24));
+  group.add(createContactShadow(1.94, 1.32, 0.25));
+
+  const mangoPBR = createMangoWoodPBR();
+  const mangoMat = new THREE.MeshStandardMaterial({
+    map: mangoPBR.map, bumpMap: mangoPBR.bumpMap, bumpScale: 0.006,
+    roughness: 0.62, metalness: 0.02, envMapIntensity: 0.42
+  });
   const oakPBR = createWoodPBR('oak', 1.4, 1.0);
   const oakMat = new THREE.MeshStandardMaterial({ map: oakPBR.map, bumpMap: oakPBR.bumpMap, bumpScale: 0.004, roughness: 0.46, metalness: 0.02, envMapIntensity: 0.48 });
   const seatCordMat = new THREE.MeshStandardMaterial({ color: 0xded4c0, roughness: 0.90 });
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.5, metalness: 0.7 });
 
-  const makeStadiumShape = (len, wid) => {
-    const r = wid / 2, straight = Math.max(0.02, (len - wid) / 2);
+  // Soft barrel / tonneau (bowed-rectangle) silhouette matching Tikamoon Lazare 180 × 90 cm!
+  // Both long sides and short ends bow gently convex outward with smooth rounded corners.
+  const makeBarrelShape = (len, wid) => {
+    const hx = len / 2, hz = wid / 2;
+    const cx = hx * 0.86, cz = hz * 0.82; // corner transition points (softly bowed edges)
     const s = new THREE.Shape();
-    s.absarc(straight, 0, r, -Math.PI / 2, Math.PI / 2, false);
-    s.absarc(-straight, 0, r, Math.PI / 2, Math.PI * 1.5, false);
-    s.closePath(); return s;
+    s.moveTo(-cx, -cz);
+    // North long bowed edge
+    s.quadraticCurveTo(0, -hz - 0.02, cx, -cz);
+    // NE rounded corner
+    s.quadraticCurveTo(hx * 0.98, -hz * 0.96, hx * 0.98, -cz * 0.56);
+    // East short bowed edge
+    s.quadraticCurveTo(hx + 0.015, 0, hx * 0.98, cz * 0.56);
+    // SE rounded corner
+    s.quadraticCurveTo(hx * 0.98, hz * 0.96, cx, cz);
+    // South long bowed edge
+    s.quadraticCurveTo(0, hz + 0.02, -cx, cz);
+    // SW rounded corner
+    s.quadraticCurveTo(-hx * 0.98, hz * 0.96, -hx * 0.98, cz * 0.56);
+    // West short bowed edge
+    s.quadraticCurveTo(-hx - 0.015, 0, -hx * 0.98, -cz * 0.56);
+    // NW rounded corner
+    s.quadraticCurveTo(-hx * 0.98, -hz * 0.96, -cx, -cz);
+    s.closePath();
+    return s;
   };
-  const topGeo = new THREE.ExtrudeGeometry(makeStadiumShape(1.72, 0.86), { depth: 0.024, bevelEnabled: true, bevelThickness: 0.007, bevelSize: 0.010, bevelSegments: 5, curveSegments: 36 });
-  topGeo.rotateX(Math.PI / 2);
-  const uv = topGeo.attributes.uv, pos = topGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + 0.9) * 0.58, (pos.getZ(i) + 0.45) * 0.95);
-  uv.needsUpdate = true;
 
-  const top = new THREE.Mesh(topGeo, oakMat); top.position.y = 0.752; top.castShadow = true; top.receiveShadow = true; group.add(top);
-  const apronGeo = new THREE.ExtrudeGeometry(makeStadiumShape(1.38, 0.58), { depth: 0.048, bevelEnabled: false, curveSegments: 24 });
-  apronGeo.rotateX(Math.PI / 2);
-  const apron = new THREE.Mesh(apronGeo, oakMat); apron.position.y = 0.725; group.add(apron);
+  const mapTopUVs = (geo, len, wid) => {
+    const uv = geo.attributes.uv, pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) + len / 2) / len, (pos.getZ(i) + wid / 2) / wid);
+    uv.needsUpdate = true;
+    return geo;
+  };
 
-  const legGeo = new THREE.CylinderGeometry(0.025, 0.016, 0.735, 16);
-  [[-0.56, -0.26], [0.56, -0.26], [-0.56, 0.26], [0.56, 0.26]].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(legGeo, oakMat); leg.position.set(lx, 0.365, lz);
-    leg.rotation.z = lx > 0 ? 0.08 : -0.08; leg.rotation.x = lz > 0 ? -0.06 : 0.06;
-    leg.castShadow = true; leg.receiveShadow = true; group.add(leg);
+  // Upper solid mango tabletop slab (180 × 90 cm, top at exact 77 cm) + subtle reverse-beveled underside rim (3 cm total, NO apron!)
+  const upperGeo = new THREE.ExtrudeGeometry(makeBarrelShape(1.80, 0.90), {
+    depth: 0.014, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.005, bevelSegments: 4, curveSegments: 28
+  });
+  upperGeo.rotateX(Math.PI / 2);
+  mapTopUVs(upperGeo, 1.80, 0.90);
+  const upperTop = new THREE.Mesh(upperGeo, mangoMat);
+  upperTop.position.y = 0.766;
+  upperTop.castShadow = true; upperTop.receiveShadow = true;
+  group.add(upperTop);
+
+  // Subtle inward-angled reverse-beveled lower rim (exact floating underside look from Tikamoon photo)
+  const lowerGeo = new THREE.ExtrudeGeometry(makeBarrelShape(1.765, 0.865), {
+    depth: 0.013, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.004, bevelSegments: 3, curveSegments: 24
+  });
+  lowerGeo.rotateX(Math.PI / 2);
+  mapTopUVs(lowerGeo, 1.765, 0.865);
+  const lowerTop = new THREE.Mesh(lowerGeo, mangoMat);
+  lowerTop.position.y = 0.752;
+  lowerTop.castShadow = true; lowerTop.receiveShadow = true;
+  group.add(lowerTop);
+
+  // 4 Solid Turned Tapered Mango Wood Compass Legs (pieds compas: 5.8cm top -> 2.6cm foot) + square black mounting plates
+  const legGeo = new THREE.CylinderGeometry(0.029, 0.013, 0.755, 18);
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+    const mountX = sx * 0.56, mountZ = sz * 0.24;
+    // Square matte-black metal mounting plate flush under tabletop (Y = 0.738)
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.008, 0.095), plateMat);
+    plate.position.set(mountX, 0.736, mountZ);
+    group.add(plate);
+
+    // Splayed diagonal mango wood leg from mounting plate outward to floor
+    const topPt = new THREE.Vector3(mountX, 0.735, mountZ);
+    const botPt = new THREE.Vector3(sx * 0.68, 0.004, sz * 0.34);
+    const dir = new THREE.Vector3().subVectors(topPt, botPt);
+    const leg = new THREE.Mesh(legGeo, mangoMat);
+    leg.position.copy(topPt).add(botPt).multiplyScalar(0.5);
+    leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    leg.castShadow = true; leg.receiveShadow = true;
+    group.add(leg);
   });
 
-  const bowl = new THREE.Mesh(new THREE.LatheGeometry([
-    new THREE.Vector2(0, 0), new THREE.Vector2(0.08, 0), new THREE.Vector2(0.13, 0.05),
-    new THREE.Vector2(0.135, 0.08), new THREE.Vector2(0.12, 0.08), new THREE.Vector2(0.07, 0.015), new THREE.Vector2(0, 0.015)
-  ], 24), new THREE.MeshStandardMaterial({ color: 0xeae5db, roughness: 0.55 }));
-  bowl.position.set(-0.08, 0.759, 0.02); bowl.castShadow = true; group.add(bowl);
-  const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.05, 0.18, 18), new THREE.MeshStandardMaterial({ color: 0x5c6958, roughness: 0.42 }));
-  vase.position.set(0.14, 0.85, -0.04); vase.castShadow = true; group.add(vase);
+  // Curated tabletop styling inspired by the Tikamoon hero shot: matte charcoal globular vase + warm cream stoneware cups
+  const darkVaseMat = new THREE.MeshStandardMaterial({ color: 0x222427, roughness: 0.65 });
+  const vaseBody = new THREE.Mesh(new THREE.SphereGeometry(0.088, 22, 16), darkVaseMat);
+  vaseBody.scale.set(1, 0.92, 1); vaseBody.position.set(0.18, 0.77 + 0.078, -0.05); vaseBody.castShadow = true; group.add(vaseBody);
+  const vaseNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.044, 0.055, 18), darkVaseMat);
+  vaseNeck.position.set(0.18, 0.77 + 0.165, -0.05); vaseNeck.castShadow = true; group.add(vaseNeck);
+
+  const cupMat = new THREE.MeshStandardMaterial({ color: 0xe6ded0, roughness: 0.58 });
+  [[-0.08, 0.04], [-0.19, 0.01]].forEach(([cx, cz], idx) => {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.030, 0.085 + idx * 0.015, 16), cupMat);
+    cup.position.set(cx, 0.77 + 0.044 + idx * 0.007, cz); cup.castShadow = true; group.add(cup);
+  });
 
   diningChairsGroup = new THREE.Group();
   const makeChair = (x, z, rotY) => {
@@ -2459,9 +2591,9 @@ function buildLazareDiningSet() {
     backArc.rotation.x = Math.PI / 2; backArc.rotation.z = Math.PI; backArc.position.set(0, 0.775, -0.02); backArc.castShadow = true; ch.add(backArc);
     return ch;
   };
-  diningChairsGroup.add(makeChair(-0.38, -0.52, 0), makeChair(0.38, -0.52, 0), makeChair(-0.38, 0.52, Math.PI), makeChair(0.38, 0.52, Math.PI));
+  diningChairsGroup.add(makeChair(-0.41, -0.54, 0), makeChair(0.41, -0.54, 0), makeChair(-0.41, 0.54, Math.PI), makeChair(0.41, 0.54, Math.PI));
   group.add(diningChairsGroup);
-  registerMovable('dining', 'Lazare Oval Dining Set', group, 0.87, 0.66);
+  registerMovable('dining', 'Tikamoon Lazare Mango Table (180×90)', group, 0.91, 0.68);
 }
 
 // UTIL Plié Sideboard Extension — Brushed Aluminium (180 × 35 × 83 cm, legless open folded sheet metal)
