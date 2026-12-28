@@ -317,7 +317,7 @@
         <div class="grid-4">
           <button class="btn cam-btn" data-cam="bed1">Bed 1</button>
           <button class="btn cam-btn" data-cam="bath">Bath</button>
-          <button class="btn cam-btn" data-cam="bed2">Bed 2</button>
+          <button class="btn cam-btn" data-cam="bed2">Study</button>
           <button class="btn cam-btn" data-cam="dollhouse">3D Cut</button>
         </div>
       </div>
@@ -577,7 +577,7 @@ const REC_DOOR_H   = 2.06;
 
 // Room clamping bounds
 const BOUNDS_RECEPTION = { minX: -HALF_W, maxX: HALF_W, minZ: Z_REAR, maxZ: Z_REC_SOUTH };
-const BOUNDS_BED1      = { minX: -HALF_W, maxX: HALF_W, minZ: Z_REAR, maxZ: Z_BED1_S };
+const BOUNDS_BED1      = { minX: -HALF_W + 0.60, maxX: HALF_W, minZ: Z_REAR, maxZ: Z_BED1_S }; // clear of built-in PAX wardrobe
 const BOUNDS_BED2      = { minX: -HALF_W, maxX: HALF_W, minZ: Z_BED2_N, maxZ: Z_FRONT };
 
 // Sternzeit Design Retrostar 4-Seater: New Life (6) + Wool Line (6, 100% virgin wool) + Full-Grain Black Leather
@@ -826,49 +826,51 @@ function createHerringbonePBR() {
   cCol.width = cBmp.width = cRgh.width = size;
   cCol.height = cBmp.height = cRgh.height = size;
   const ctxC = cCol.getContext('2d'), ctxB = cBmp.getContext('2d'), ctxR = cRgh.getContext('2d');
-  ctxC.fillStyle = '#8b7152'; ctxC.fillRect(0, 0, size, size);
-  ctxB.fillStyle = '#2a2a2a'; ctxB.fillRect(0, 0, size, size);
-  ctxR.fillStyle = '#e8e8e8'; ctxR.fillRect(0, 0, size, size);
+  // Soft pale-oak micro-seam (NO dark gap lines between planks!)
+  ctxC.fillStyle = '#cfbea3'; ctxC.fillRect(0, 0, size, size);
+  ctxB.fillStyle = '#b4b4b4'; ctxB.fillRect(0, 0, size, size);
+  ctxR.fillStyle = '#d4d4d4'; ctxR.fillRect(0, 0, size, size);
 
+  // Calm, uniform Scandinavian pale natural oak tones (tight subtle variation)
   const oakPalette = [
-    [214, 189, 152], [206, 180, 143], [219, 196, 161], [199, 174, 138],
-    [211, 186, 149], [203, 178, 141], [216, 191, 155], [196, 170, 134]
+    [220, 200, 170], [217, 196, 166], [223, 203, 174], [216, 195, 165],
+    [221, 201, 171], [218, 198, 168], [222, 202, 172], [215, 195, 166]
   ];
   const hash2 = (a, b) => Math.abs(((a * 73856093) ^ (b * 19349663)) % 997);
 
   const drawPlank = (px, py, pw, ph, isVert, seed) => {
     const tone = oakPalette[seed % oakPalette.length];
-    const jitter = ((seed * 13) % 11) - 5;
+    const jitter = ((seed * 13) % 5) - 2;
     const r = Math.min(255, Math.max(0, tone[0] + jitter));
     const g = Math.min(255, Math.max(0, tone[1] + jitter));
     const b = Math.min(255, Math.max(0, tone[2] + jitter));
-    const seam = 1.1;
+    const seam = 0.45; // tight precision tongue-and-groove join, no dark gaps!
     ctxC.fillStyle = `rgb(${r},${g},${b})`;
     ctxC.fillRect(px + seam, py + seam, pw - seam * 2, ph - seam * 2);
 
     ctxC.save();
     ctxC.beginPath(); ctxC.rect(px + seam, py + seam, pw - seam * 2, ph - seam * 2); ctxC.clip();
-    for (let i = 0; i < 10; i++) {
-      const t = (i + 0.5) / 10;
-      const alpha = 0.045 + ((seed + i * 7) % 8) * 0.008;
-      ctxC.strokeStyle = i % 3 === 0 ? `rgba(250,240,220,${alpha})` : `rgba(116,86,52,${alpha})`;
-      ctxC.lineWidth = 1.0 + (i % 2) * 0.6;
+    for (let i = 0; i < 8; i++) {
+      const t = (i + 0.5) / 8;
+      const alpha = 0.024 + ((seed + i * 7) % 6) * 0.005;
+      ctxC.strokeStyle = i % 3 === 0 ? `rgba(252,244,230,${alpha})` : `rgba(138,112,82,${alpha})`;
+      ctxC.lineWidth = 1.0 + (i % 2) * 0.5;
       ctxC.beginPath();
       if (isVert) {
         const gx = px + t * pw;
-        ctxC.moveTo(gx, py); ctxC.bezierCurveTo(gx + 2.2, py + ph * 0.35, gx - 2.2, py + ph * 0.7, gx, py + ph);
+        ctxC.moveTo(gx, py); ctxC.bezierCurveTo(gx + 1.8, py + ph * 0.35, gx - 1.8, py + ph * 0.7, gx, py + ph);
       } else {
         const gy = py + t * ph;
-        ctxC.moveTo(px, gy); ctxC.bezierCurveTo(px + pw * 0.35, gy + 2.2, px + pw * 0.7, gy - 2.2, px + pw, gy);
+        ctxC.moveTo(px, gy); ctxC.bezierCurveTo(px + pw * 0.35, gy + 1.8, px + pw * 0.7, gy - 1.8, px + pw, gy);
       }
       ctxC.stroke();
     }
     ctxC.restore();
 
-    const bv = 198 + (seed % 22);
+    const bv = 204 + (seed % 12);
     ctxB.fillStyle = `rgb(${bv},${bv},${bv})`;
     ctxB.fillRect(px + seam, py + seam, pw - seam * 2, ph - seam * 2);
-    const rv = (isVert ? 152 : 172) + (seed % 24);
+    const rv = (isVert ? 164 : 176) + (seed % 14);
     ctxR.fillStyle = `rgb(${rv},${rv},${rv})`;
     ctxR.fillRect(px + seam, py + seam, pw - seam * 2, ph - seam * 2);
   };
@@ -2206,25 +2208,45 @@ function buildKitchen(parent) {
 }
 
 // ============================================================
-// 5B. FIRST FLOOR (UPPER FLOOR) — BEDROOM 1, BATHROOM, LANDING, BEDROOM 2
+// 5B. FIRST FLOOR (UPPER FLOOR) — BEDROOM 1 (PAX BUILT-IN), BATHROOM, LANDING, STUDY & GYM
 // ============================================================
+function applyWorldFloorUVsGlobal(geo, cx, cz, tileMeters = 3.25) {
+  const pos = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const wx = cx + pos.getX(i);
+    const wz = cz - pos.getY(i);
+    uv.setXY(i, wx / tileMeters, -wz / tileMeters);
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
 function buildFirstFloorShellAndRooms() {
   const WT = 0.14, PT = 0.10;
   const y0 = FF_Y; // 2.73 m
   const H  = FF_H; // 2.45 m
 
-  // Wide warm Scandinavian oak floor for Bedrooms & Landing
-  const bedWoodPBR = createWoodPBR('oak', 3.2, 4.5);
-  const bedFloorMat = new THREE.MeshStandardMaterial({ map: bedWoodPBR.map, bumpMap: bedWoodPBR.bumpMap, bumpScale: 0.005, roughness: 0.72, envMapIntensity: 0.42 });
+  // Structural slab edge material (clean warm light oak trim edge visible in 3D Cutaway)
+  const slabEdgeMat = new THREE.MeshStandardMaterial({ color: 0xd8c6aa, roughness: 0.72 });
 
   // Structural Floor Slab (with stairwell opening on left middle X: -1.865..-0.96, Z: 1.05..2.69!)
-  // Rear Bedroom 1 slab (full width, Z: -2.31 .. +0.94)
-  addWallBox(firstFloorGroup, HOUSE_W + WT * 2, SLAB_T, Z_BED1_S - Z_REAR + WT, 0, y0 - SLAB_T / 2, (Z_REAR + Z_BED1_S) / 2 - WT / 2, bedFloorMat);
-  // Middle Right (Landing + Bathroom) slab (X: -0.96 .. +1.865, Z: +0.94 .. +2.69)
+  addWallBox(firstFloorGroup, HOUSE_W + WT * 2, SLAB_T, Z_BED1_S - Z_REAR + WT, 0, y0 - SLAB_T / 2, (Z_REAR + Z_BED1_S) / 2 - WT / 2, slabEdgeMat);
   const midSlabW = HALF_W - X_STAIR_R + WT;
-  addWallBox(firstFloorGroup, midSlabW, SLAB_T, Z_BED2_N - Z_BED1_S, X_STAIR_R + midSlabW / 2, y0 - SLAB_T / 2, (Z_BED1_S + Z_BED2_N) / 2, bedFloorMat);
-  // Front Bedroom 2 slab (full width, Z: +2.69 .. +5.23)
-  addWallBox(firstFloorGroup, HOUSE_W + WT * 2, SLAB_T, Z_FRONT - Z_BED2_N + WT, 0, y0 - SLAB_T / 2, (Z_BED2_N + Z_FRONT) / 2 + WT / 2, bedFloorMat);
+  addWallBox(firstFloorGroup, midSlabW, SLAB_T, Z_BED2_N - Z_BED1_S, X_STAIR_R + midSlabW / 2, y0 - SLAB_T / 2, (Z_BED1_S + Z_BED2_N) / 2, slabEdgeMat);
+  addWallBox(firstFloorGroup, HOUSE_W + WT * 2, SLAB_T, Z_FRONT - Z_BED2_N + WT, 0, y0 - SLAB_T / 2, (Z_BED2_N + Z_FRONT) / 2 + WT / 2, slabEdgeMat);
+
+  // Continuous World-Scale Herringbone Oak Parquet across ALL First Floor Living Spaces (Bed 1, Upper Landing & Study/Gym)!
+  const addUpperHerringbone = (w, d, cx, cz) => {
+    const m = new THREE.Mesh(applyWorldFloorUVsGlobal(new THREE.PlaneGeometry(w, d), cx, cz), sharedFloorMat);
+    m.rotation.x = -Math.PI / 2; m.position.set(cx, y0 + 0.002, cz); m.receiveShadow = true;
+    firstFloorGroup.add(m);
+  };
+  // Bedroom 1 herringbone (3.73 x 3.25 m)
+  addUpperHerringbone(HOUSE_W, Z_BED1_S - Z_REAR, 0, (Z_REAR + Z_BED1_S) / 2);
+  // Upper Landing herringbone (X: -0.96 .. -0.06, Z: +0.94 .. +2.69)
+  addUpperHerringbone((-0.06) - X_STAIR_R, Z_BED2_N - Z_BED1_S, (X_STAIR_R - 0.06) / 2, (Z_BED1_S + Z_BED2_N) / 2);
+  // Study / Gym Room herringbone (3.73 x 2.54 m)
+  addUpperHerringbone(HOUSE_W, Z_FRONT - Z_BED2_N, 0, (Z_BED2_N + Z_FRONT) / 2);
 
   // Bathroom terrazzo floor overlay (X: -0.06 .. +1.865, Z: +0.94 .. +2.69)
   const bTile = createTilePBR('#e2dcd2', '#c0b8ac', 5, 5, true);
@@ -2394,75 +2416,282 @@ function makeBedGroup(w, len, duvetColor, accentColor, y0) {
   return g;
 }
 
+function buildPaxBuiltinWardrobe(parent, y0) {
+  // Custom Architectural IKEA PAX Built-In Hack Wardrobe along entire left wall of Main Bedroom (Bedroom 1)
+  // Wall-to-wall (Z: -2.31 .. +0.89 = 3.20 m), Floor-to-ceiling (H = 2.45 m), Depth = 0.58 m
+  const paxGroup = new THREE.Group();
+  const zStart = Z_REAR + 0.01, zEnd = Z_BED1_S - 0.06;
+  const totalLen = zEnd - zStart; // 3.18 m
+  const zMid = (zStart + zEnd) / 2;
+  const depth = 0.58;
+  const frontX = -HALF_W + depth; // -1.285
+
+  const paxPaintMat = new THREE.MeshStandardMaterial({ color: 0xe4dfd6, roughness: 0.48, envMapIntensity: 0.28 }); // warm putty-chalk painted Shaker finish
+  const recessMat   = new THREE.MeshStandardMaterial({ color: 0xd9d3c8, roughness: 0.56, envMapIntensity: 0.22 });
+  const gapMat      = new THREE.MeshStandardMaterial({ color: 0x9c958a, roughness: 0.90 });
+  const brassMat    = new THREE.MeshStandardMaterial({ color: 0xc9a861, metalness: 0.86, roughness: 0.24, envMapIntensity: 1.2 });
+
+  // 1. Main PAX Carcass Recessed Box
+  addWallBox(paxGroup, depth - 0.025, FF_H, totalLen, -HALF_W + (depth - 0.025) / 2, y0 + FF_H / 2, zMid, paxPaintMat);
+
+  // 2. Seamless Painted Ceiling Bulkhead / Header Soffit (top 22 cm flush with ceiling) + Crown Trim Molding
+  const headerH = 0.22;
+  addWallBox(paxGroup, depth + 0.01, headerH, totalLen + 0.02, -HALF_W + (depth + 0.01) / 2, y0 + FF_H - headerH / 2, zMid, sharedWallMat);
+  addWallBox(paxGroup, 0.032, 0.048, totalLen + 0.02, frontX + 0.018, y0 + FF_H - 0.024, zMid, roomTrimMat); // ceiling crown wrap
+
+  // 3. Flush Painted Skirting Plinth Base (bottom 14 cm — true built-in IKEA PAX hack look!)
+  const plinthH = 0.14;
+  addWallBox(paxGroup, depth + 0.008, plinthH, totalLen + 0.02, -HALF_W + (depth + 0.008) / 2, y0 + plinthH / 2, zMid, roomTrimMat);
+
+  // 4. Flush Painted Side Filler Piers (10 cm left & right framing the PAX bays cleanly into the bedroom walls)
+  const fillerW = 0.10;
+  const doorZoneH = FF_H - headerH - plinthH; // 2.09 m tall PAX doors!
+  const doorZoneCY = y0 + plinthH + doorZoneH / 2;
+  addWallBox(paxGroup, depth + 0.006, doorZoneH, fillerW, -HALF_W + (depth + 0.006) / 2, doorZoneCY, zStart + fillerW / 2, paxPaintMat);
+  addWallBox(paxGroup, depth + 0.006, doorZoneH, fillerW, -HALF_W + (depth + 0.006) / 2, doorZoneCY, zEnd - fillerW / 2, paxPaintMat);
+
+  // 5. Five Full-Height Shaker PAX Doors (BERGSBO / GRIMO style) with sculpted stiles/rails & long brushed-brass pulls
+  const numDoors = 5;
+  const doorsSpan = totalLen - fillerW * 2; // 2.98 m -> ~59.6 cm per door
+  const doorW = doorsSpan / numDoors;
+  const stileW = 0.058, railH = 0.062;
+
+  for (let i = 0; i < numDoors; i++) {
+    const dz = zStart + fillerW + (i + 0.5) * doorW;
+    // Recessed inner door panel
+    addWallBox(paxGroup, 0.018, doorZoneH - 0.008, doorW - 0.006, frontX - 0.008, doorZoneCY, dz, recessMat);
+    // Raised Shaker perimeter stiles & rails (left, right, top, bottom, and subtle mid-rail)
+    addWallBox(paxGroup, 0.012, doorZoneH - 0.008, stileW, frontX + 0.004, doorZoneCY, dz - doorW / 2 + stileW / 2 + 0.003, paxPaintMat);
+    addWallBox(paxGroup, 0.012, doorZoneH - 0.008, stileW, frontX + 0.004, doorZoneCY, dz + doorW / 2 - stileW / 2 - 0.003, paxPaintMat);
+    addWallBox(paxGroup, 0.012, railH, doorW - 0.006, frontX + 0.004, doorZoneCY + doorZoneH / 2 - railH / 2 - 0.004, dz, paxPaintMat);
+    addWallBox(paxGroup, 0.012, railH, doorW - 0.006, frontX + 0.004, doorZoneCY - doorZoneH / 2 + railH / 2 + 0.004, dz, paxPaintMat);
+    // Crisp hairline vertical shadow reveal between adjacent PAX doors
+    if (i < numDoors - 1) {
+      addWallBox(paxGroup, 0.006, doorZoneH, 0.004, frontX + 0.009, doorZoneCY, dz + doorW / 2, gapMat);
+    }
+    // Tall architectural brushed-brass bar handle (paired cleanly on opening edges)
+    const handleOffset = (i % 2 === 0) ? (doorW / 2 - 0.042) : -(doorW / 2 - 0.042);
+    const hz = dz + handleOffset;
+    const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.34, 10), brassMat);
+    hBar.position.set(frontX + 0.032, y0 + 1.12, hz); hBar.castShadow = true; paxGroup.add(hBar);
+    [-0.13, 0.13].forEach(dy => {
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.022, 8), brassMat);
+      stand.rotation.z = Math.PI / 2; stand.position.set(frontX + 0.020, y0 + 1.12 + dy, hz); paxGroup.add(stand);
+    });
+  }
+
+  parent.add(paxGroup);
+}
+
 function buildUpperFloorFurniture(y0) {
   const oakMat = new THREE.MeshStandardMaterial({ map: createWoodPBR('oak', 1.4, 1.4).map, roughness: 0.46 });
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e2125, roughness: 0.42, metalness: 0.65, envMapIntensity: 0.9 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe0e4e8, metalness: 0.88, roughness: 0.18, envMapIntensity: 1.4 });
+  const gymLeatherMat = new THREE.MeshPhysicalMaterial({ color: 0x202327, roughness: 0.44, clearcoat: 0.22 });
   const warmLampMat = new THREE.MeshStandardMaterial({ color: 0xf7f1e6, emissive: 0xffb355, emissiveIntensity: 0.0, roughness: 0.45 });
   houseNightBulbs.push(warmLampMat);
 
-  // === BEDROOM 1 (Rear: 3.73 x 3.25 m, Z: -2.31 .. +0.94) ===
-  // 1. King Bed + Integrated Nightstands & Bedside Lamps
+  // === MAIN BEDROOM — BEDROOM 1 (Rear: 3.73 x 3.25 m, Z: -2.31 .. +0.94) ===
+  // 1. Custom Built-In IKEA PAX Hack Wardrobe along entire left wall!
+  buildPaxBuiltinWardrobe(firstFloorGroup, y0);
+
+  // 2. King Bed + Integrated Nightstands & Bedside Lamps (draggable in Bedroom 1!)
   const bed1 = makeBedGroup(1.62, 2.02, 0xd8cfc2, 0x7b563c, y0);
-  // Twin bedside tables flanking headboard
   [-1.08, 1.08].forEach(nx => {
     const ns = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.48, 0.38, 3, 0.012), oakMat);
     ns.position.set(nx, 0.24, -0.78); ns.castShadow = true; bed1.add(ns);
     const globe = new THREE.Mesh(new THREE.SphereGeometry(0.085, 18, 14), warmLampMat);
     globe.position.set(nx, 0.565, -0.78); bed1.add(globe);
   });
-  registerMovable('bed1', 'Bedroom 1 · King Bed', bed1, 1.28, 1.06, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED1 });
-  setItemTransform(furnitureMap.bed1, 0.72, -0.76, -Math.PI / 2);
-
-  // 2. Bedroom 1 Fluted-Oak Double Wardrobe (against left wall)
-  const ward1 = new THREE.Group();
-  ward1.add(createContactShadow(1.32, 0.64, 0.24));
-  const wBody = new THREE.Mesh(new RoundedBoxGeometry(1.26, 2.06, 0.56, 3, 0.01), oakMat);
-  wBody.position.y = 1.03; wBody.castShadow = true; wBody.receiveShadow = true; ward1.add(wBody);
-  const brassPull = new THREE.MeshStandardMaterial({ color: 0xc9a861, metalness: 0.85, roughness: 0.28 });
-  [-0.04, 0.04].forEach(px => {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.24, 0.022), brassPull);
-    p.position.set(px, 1.05, 0.29); ward1.add(p);
-  });
-  registerMovable('wardrobe1', 'Bedroom 1 · Oak Wardrobe', ward1, 0.64, 0.29, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED1 });
-  setItemTransform(furnitureMap.wardrobe1, -1.55, -0.82, Math.PI / 2);
+  registerMovable('bed1', 'Main Bedroom · King Bed', bed1, 1.28, 1.06, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED1 });
+  setItemTransform(furnitureMap.bed1, 0.78, -0.76, -Math.PI / 2);
 
   // Bedroom 1 warm evening light & pendant lantern
   const b1Light = new THREE.PointLight(0xffbe68, 0, 7.0, 1.6);
-  b1Light.position.set(0, y0 + FF_H - 0.55, -0.68); firstFloorGroup.add(b1Light);
+  b1Light.position.set(0.25, y0 + FF_H - 0.55, -0.68); firstFloorGroup.add(b1Light);
   houseNightLights.push({ light: b1Light, intensity: 2.6 });
   const b1Lantern = new THREE.Mesh(new THREE.SphereGeometry(0.20, 24, 18), warmLampMat);
-  b1Lantern.position.set(0, y0 + FF_H - 0.48, -0.68); firstFloorGroup.add(b1Lantern);
+  b1Lantern.position.set(0.25, y0 + FF_H - 0.48, -0.68); firstFloorGroup.add(b1Lantern);
 
-  // === BEDROOM 2 (Front: 3.73 x 2.54 m, Z: +2.69 .. +5.23) ===
-  // 1. Double Bed (Headboard against right wall)
-  const bed2 = makeBedGroup(1.42, 1.98, 0x9aa698, 0xd8cfc2, y0);
-  const ns2 = new THREE.Mesh(new RoundedBoxGeometry(0.40, 0.46, 0.36, 3, 0.012), oakMat);
-  ns2.position.set(-0.96, 0.23, -0.76); ns2.castShadow = true; bed2.add(ns2);
-  const g2 = new THREE.Mesh(new THREE.SphereGeometry(0.08, 18, 14), warmLampMat);
-  g2.position.set(-0.96, 0.54, -0.76); bed2.add(g2);
-  registerMovable('bed2', 'Bedroom 2 · Double Bed', bed2, 1.15, 1.02, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED2 });
-  setItemTransform(furnitureMap.bed2, 0.78, 3.92, -Math.PI / 2);
-
-  // 2. Minimalist Scandinavian Study Desk & Chair by Front Window
-  const desk2 = new THREE.Group();
-  desk2.add(createContactShadow(1.14, 0.62, 0.20));
-  const dTop = new THREE.Mesh(new RoundedBoxGeometry(1.08, 0.028, 0.52, 3, 0.008), oakMat);
-  dTop.position.y = 0.74; dTop.castShadow = true; dTop.receiveShadow = true; desk2.add(dTop);
-  [[-0.48, -0.20], [0.48, -0.20], [-0.48, 0.20], [0.48, 0.20]].forEach(([lx, lz]) => {
-    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.013, 0.73, 10), oakMat);
-    l.position.set(lx, 0.365, lz); l.castShadow = true; desk2.add(l);
+  // === STUDY & HOME GYM ROOM — SMALLER FRONT BEDROOM (3.73 x 2.54 m, Z: +2.69 .. +5.23, NO BED!) ===
+  // 1. Wall-Mounted Cantilever Floating Oak Desk along Front Window Wall (190 × 54 cm, ZERO legs!)
+  const deskLen = 1.90, deskD = 0.54, deskY = y0 + 0.74, deskCX = -0.88, deskCZ = Z_FRONT - deskD / 2 - 0.01;
+  const floatDesk = new THREE.Mesh(new RoundedBoxGeometry(deskLen, 0.068, deskD, 3, 0.008), oakMat);
+  floatDesk.position.set(deskCX, deskY, deskCZ); floatDesk.castShadow = true; floatDesk.receiveShadow = true;
+  firstFloorGroup.add(floatDesk);
+  // Concealed twin shallow floating drawer fronts + recessed brass finger pulls
+  [-0.48, 0.48].forEach(dx => {
+    addWallBox(firstFloorGroup, 0.72, 0.048, 0.008, deskCX + dx, deskY - 0.004, deskCZ - deskD / 2 - 0.002, new THREE.MeshStandardMaterial({ color: 0xb79060, roughness: 0.5 }));
   });
-  // Slim silver laptop + desk chair
-  const laptop = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.012, 0.22), new THREE.MeshStandardMaterial({ color: 0xcfd4da, metalness: 0.7, roughness: 0.25 }));
-  laptop.position.set(-0.08, 0.76, 0.02); desk2.add(laptop);
-  const dChairSeat = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.036, 0.40, 3, 0.012), new THREE.MeshStandardMaterial({ color: 0xe3dcd0, roughness: 0.85 }));
-  dChairSeat.position.set(0, 0.45, -0.34); desk2.add(dChairSeat);
-  registerMovable('desk2', 'Bedroom 2 · Study Desk', desk2, 0.56, 0.46, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED2 });
-  setItemTransform(furnitureMap.desk2, -1.16, 4.66, 0);
+  // Subtle warm under-desk LED strip accent in Evening mode
+  const deskLedMat = new THREE.MeshStandardMaterial({ color: 0xfff0d4, emissive: 0xffb85c, emissiveIntensity: 0 });
+  addWallBox(firstFloorGroup, deskLen - 0.16, 0.010, 0.014, deskCX, deskY - 0.036, deskCZ + deskD / 2 - 0.06, deskLedMat);
+  houseNightBulbs.push(deskLedMat);
 
-  // Bedroom 2 warm evening light & pendant lantern
-  const b2Light = new THREE.PointLight(0xffbe68, 0, 6.5, 1.6);
+  // Desktop studio equipment: Ultrawide curved monitor on arm, silver laptop, mechanical keyboard, brass task lamp
+  const monScreenMat = new THREE.MeshPhysicalMaterial({ color: 0x10141a, roughness: 0.12, clearcoat: 0.85, envMapIntensity: 1.2 });
+  const monArm = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.34, 10), darkSteelMat);
+  monArm.position.set(deskCX - 0.12, deskY + 0.20, deskCZ + 0.18); firstFloorGroup.add(monArm);
+  const monitor = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.33, 0.022, 2, 0.005), darkSteelMat);
+  monitor.position.set(deskCX - 0.12, deskY + 0.36, deskCZ + 0.12); monitor.castShadow = true; firstFloorGroup.add(monitor);
+  const monFace = new THREE.Mesh(new THREE.PlaneGeometry(0.73, 0.30), monScreenMat);
+  monFace.rotation.y = Math.PI; monFace.position.set(deskCX - 0.12, deskY + 0.36, deskCZ + 0.107); firstFloorGroup.add(monFace);
+  // Keyboard + mouse + open laptop on right side of floating desk
+  addWallBox(firstFloorGroup, 0.34, 0.012, 0.12, deskCX - 0.12, deskY + 0.04, deskCZ - 0.08, new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.5 }));
+  addWallBox(firstFloorGroup, 0.32, 0.010, 0.22, deskCX + 0.52, deskY + 0.039, deskCZ + 0.02, chromeMat);
+  const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.21, 0.008), chromeMat);
+  lapScreen.position.set(deskCX + 0.52, deskY + 0.14, deskCZ + 0.13); lapScreen.rotation.x = -0.22; firstFloorGroup.add(lapScreen);
+  // Minimalist warm desk lamp on left end of floating desk
+  const dLampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.016, 16), darkSteelMat);
+  dLampBase.position.set(deskCX - 0.76, deskY + 0.042, deskCZ + 0.06); firstFloorGroup.add(dLampBase);
+  const dLampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.34, 10), darkSteelMat);
+  dLampStem.position.set(deskCX - 0.76, deskY + 0.21, deskCZ + 0.06); firstFloorGroup.add(dLampStem);
+  const dLampShade = new THREE.Mesh(new THREE.SphereGeometry(0.08, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), darkSteelMat);
+  dLampShade.position.set(deskCX - 0.72, deskY + 0.36, deskCZ + 0.02); firstFloorGroup.add(dLampShade);
+  const dLampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), warmLampMat);
+  dLampBulb.position.set(deskCX - 0.72, deskY + 0.34, deskCZ + 0.02); firstFloorGroup.add(dLampBulb);
+
+  // Two matching Floating Oak Wall Shelves on Left Wall above desk (X = -HALF_W + 0.12)
+  [y0 + 1.38, y0 + 1.76].forEach((sy, sIdx) => {
+    const sh = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.034, 1.05, 2, 0.005), oakMat);
+    sh.position.set(-HALF_W + 0.11, sy, 4.40); sh.castShadow = true; sh.receiveShadow = true; firstFloorGroup.add(sh);
+    // Decorative stacked books on floating shelves
+    [0x2b3845, 0xd8cfc2, 0x7a4f3b, 0x3f5446].forEach((col, bi) => {
+      const bh = 0.19 + ((bi + sIdx) % 3) * 0.02;
+      addWallBox(firstFloorGroup, 0.14, bh, 0.026, -HALF_W + 0.11, sy + 0.017 + bh / 2, 4.10 + bi * 0.032 + sIdx * 0.25, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
+    });
+  });
+
+  // 2. Sculpted Scandinavian Swivel Study Chair (movable!)
+  const studyChair = new THREE.Group();
+  studyChair.add(createContactShadow(0.60, 0.60, 0.20));
+  const chairFab = new THREE.MeshPhysicalMaterial({ color: 0xd8d2c6, roughness: 0.88, sheen: 0.5 });
+  const cSeat = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.06, 0.44, 4, 0.02), chairFab);
+  cSeat.position.y = 0.46; cSeat.castShadow = true; studyChair.add(cSeat);
+  const cBack = new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.36, 0.055, 4, 0.02), chairFab);
+  cBack.position.set(0, 0.68, -0.20); cBack.rotation.x = -0.10; cBack.castShadow = true; studyChair.add(cBack);
+  const cCol = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.36, 12), darkSteelMat);
+  cCol.position.y = 0.24; studyChair.add(cCol);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.022, 0.28), darkSteelMat);
+    arm.position.set(Math.sin(a) * 0.13, 0.055, Math.cos(a) * 0.13); arm.rotation.y = a; studyChair.add(arm);
+  }
+  registerMovable('study_chair', 'Study · Swivel Desk Chair', studyChair, 0.30, 0.30, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED2 });
+  setItemTransform(furnitureMap.study_chair, deskCX - 0.10, deskCZ - 0.58, 0);
+
+  // === HOME GYM ZONE (Right Half of Study Room: X: +0.25 .. +1.84, Z: +2.78 .. +5.15) ===
+  // 3. Matte-Charcoal Rubber Gym Floor Mat + Full-Height Frameless Gym Mirror on Right Wall
+  const gymMatMesh = new THREE.Mesh(
+    new RoundedBoxGeometry(1.48, 0.014, 2.22, 2, 0.004),
+    new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.92 })
+  );
+  gymMatMesh.position.set(1.06, y0 + 0.009, 3.96); gymMatMesh.receiveShadow = true;
+  firstFloorGroup.add(gymMatMesh);
+
+  // Full-length frameless gym mirror on right wall (X = +1.855, Z = +3.96)
+  const gymMirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.016, 1.92, 1.18), darkSteelMat);
+  gymMirrorFrame.position.set(HALF_W - 0.012, y0 + 1.06, 3.96); firstFloorGroup.add(gymMirrorFrame);
+  const gymMirrorGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.14, 1.88),
+    new THREE.MeshPhysicalMaterial({ color: 0xe6edf2, metalness: 0.95, roughness: 0.04, envMapIntensity: 1.65 })
+  );
+  gymMirrorGlass.rotation.y = -Math.PI / 2; gymMirrorGlass.position.set(HALF_W - 0.022, y0 + 1.06, 3.96);
+  firstFloorGroup.add(gymMirrorGlass);
+
+  // 4. Adjustable Incline Weight Bench (movable!)
+  const bench = new THREE.Group();
+  bench.add(createContactShadow(0.56, 1.24, 0.24));
+  // Steel frame spine + front/rear cross feet
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 1.04), darkSteelMat);
+  spine.position.set(0, 0.28, 0); spine.castShadow = true; bench.add(spine);
+  [-0.46, 0.46].forEach(fz => {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.045, 0.055), darkSteelMat);
+    foot.position.set(0, 0.025, fz); foot.castShadow = true; bench.add(foot);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.05), darkSteelMat);
+    post.position.set(0, 0.16, fz); bench.add(post);
+  });
+  // Quilted charcoal leather seat pad + inclined backrest pad
+  const bSeat = new THREE.Mesh(new RoundedBoxGeometry(0.30, 0.065, 0.34, 3, 0.018), gymLeatherMat);
+  bSeat.position.set(0, 0.42, 0.30); bSeat.castShadow = true; bench.add(bSeat);
+  const bBack = new THREE.Mesh(new RoundedBoxGeometry(0.30, 0.065, 0.72, 3, 0.018), gymLeatherMat);
+  bBack.position.set(0, 0.60, -0.22); bBack.rotation.x = 0.48; bBack.castShadow = true; bench.add(bBack);
+  // Incline support strut
+  const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.38, 10), chromeMat);
+  strut.position.set(0, 0.44, -0.26); strut.rotation.x = -0.35; bench.add(strut);
+  registerMovable('gym_bench', 'Gym · Adjustable Weight Bench', bench, 0.28, 0.62, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED2 });
+  setItemTransform(furnitureMap.gym_bench, 0.78, 3.68, 0.18);
+
+  // 5. 2-Tier Matte-Black Dumbbell & Kettlebell Rack + Rolled Sage Yoga Mat (movable!)
+  const rack = new THREE.Group();
+  rack.add(createContactShadow(1.16, 0.48, 0.24));
+  // Side A-frame uprights & two angled steel dumbbell trays
+  [-0.48, 0.48].forEach(rx => {
+    const up = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.74, 0.36), darkSteelMat);
+    up.position.set(rx, 0.37, 0); up.castShadow = true; rack.add(up);
+  });
+  [0.28, 0.62].forEach((ty, tier) => {
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.032, 0.22), darkSteelMat);
+    tray.position.set(0, ty, 0.02); tray.rotation.x = 0.14; tray.castShadow = true; rack.add(tray);
+    // 5 graduated dumbbells per tier (chrome handle + matte black hex weights)
+    for (let i = 0; i < 5; i++) {
+      const dx = -0.38 + i * 0.19;
+      const rHead = 0.036 + (tier === 0 ? 0.014 : 0) + i * 0.004;
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 10), chromeMat);
+      handle.rotation.x = Math.PI / 2; handle.position.set(dx, ty + rHead + 0.012, 0.02); rack.add(handle);
+      [-0.075, 0.075].forEach(hz => {
+        const wgt = new THREE.Mesh(new THREE.CylinderGeometry(rHead, rHead, 0.045, 6), darkSteelMat);
+        wgt.rotation.x = Math.PI / 2; wgt.position.set(dx, ty + rHead + 0.012, 0.02 + hz); wgt.castShadow = true; rack.add(wgt);
+      });
+    }
+  });
+  // Two cast-iron kettlebells + rolled sage-green yoga mat beside rack
+  [[-0.32, 0.078], [-0.12, 0.068]].forEach(([kx, kr]) => {
+    const kb = new THREE.Mesh(new THREE.SphereGeometry(kr, 16, 12), darkSteelMat);
+    kb.position.set(kx, kr, 0.28); kb.castShadow = true; rack.add(kb);
+    const kh = new THREE.Mesh(new THREE.TorusGeometry(kr * 0.62, 0.013, 8, 16, Math.PI), darkSteelMat);
+    kh.position.set(kx, kr * 1.65, 0.28); rack.add(kh);
+  });
+  const yogaMat = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.62, 18), new THREE.MeshStandardMaterial({ color: 0x7b8f79, roughness: 0.85 }));
+  yogaMat.position.set(0.58, 0.31, 0.0); yogaMat.castShadow = true; rack.add(yogaMat);
+  registerMovable('gym_rack', 'Gym · Dumbbell & Kettlebell Rack', rack, 0.64, 0.24, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED2 });
+  setItemTransform(furnitureMap.gym_rack, 1.56, 4.02, -Math.PI / 2);
+
+  // 6. Sleek Matte-Black Indoor Spin Bike (movable!)
+  const bike = new THREE.Group();
+  bike.add(createContactShadow(0.58, 1.12, 0.22));
+  // Stabilizer feet
+  [-0.44, 0.44].forEach(bz => {
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.48, 12), darkSteelMat);
+    st.rotation.z = Math.PI / 2; st.position.set(0, 0.03, bz); st.castShadow = true; bike.add(st);
+  });
+  // Heavy brushed-steel front flywheel + belt housing
+  const flywheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 28), chromeMat);
+  flywheel.rotation.z = Math.PI / 2; flywheel.position.set(0, 0.38, 0.32); flywheel.castShadow = true; bike.add(flywheel);
+  const flyAccent = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.056, 24), darkSteelMat);
+  flyAccent.rotation.z = Math.PI / 2; flyAccent.position.set(0, 0.38, 0.32); bike.add(flyAccent);
+  // Angled main frame beams
+  const beam1 = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.075, 0.84), darkSteelMat);
+  beam1.position.set(0, 0.36, 0.0); beam1.rotation.x = -0.25; beam1.castShadow = true; bike.add(beam1);
+  // Saddle post & ergonomic saddle
+  const sPost = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.56, 10), chromeMat);
+  sPost.position.set(0, 0.64, -0.32); sPost.rotation.x = 0.22; bike.add(sPost);
+  const saddle = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.05, 0.24, 3, 0.02), gymLeatherMat);
+  saddle.position.set(0, 0.92, -0.36); saddle.castShadow = true; bike.add(saddle);
+  // Front handlebar stem, curved bars & slim matte display screen
+  const hPost = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.024, 0.62, 10), darkSteelMat);
+  hPost.position.set(0, 0.72, 0.34); hPost.rotation.x = -0.22; bike.add(hPost);
+  const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.44, 12), darkSteelMat);
+  hBar.rotation.z = Math.PI / 2; hBar.position.set(0, 1.02, 0.26); bike.add(hBar);
+  const consoleScreen = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.15, 0.016, 2, 0.004), darkSteelMat);
+  consoleScreen.position.set(0, 1.12, 0.32); consoleScreen.rotation.x = -0.38; bike.add(consoleScreen);
+  registerMovable('gym_bike', 'Gym · Indoor Spin Bike', bike, 0.30, 0.56, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED2 });
+  setItemTransform(furnitureMap.gym_bike, 0.96, 4.78, -Math.PI / 2);
+
+  // Study / Gym Room warm evening light & pendant lantern
+  const b2Light = new THREE.PointLight(0xffbe68, 0, 6.8, 1.6);
   b2Light.position.set(0.05, y0 + FF_H - 0.52, 3.96); firstFloorGroup.add(b2Light);
-  houseNightLights.push({ light: b2Light, intensity: 2.4 });
+  houseNightLights.push({ light: b2Light, intensity: 2.5 });
   const b2Lantern = new THREE.Mesh(new THREE.SphereGeometry(0.18, 24, 18), warmLampMat);
   b2Lantern.position.set(0.05, y0 + FF_H - 0.46, 3.96); firstFloorGroup.add(b2Lantern);
 }
@@ -3319,9 +3548,9 @@ const CAMERA_PRESETS = {
   patio:      { floor: 'ground', pos: new THREE.Vector3( 1.48, 1.58, -1.92), look: new THREE.Vector3(-0.22, 0.78,  1.25) },
   kitchen:    { floor: 'ground', pos: new THREE.Vector3( 0.42, 1.58,  2.62), look: new THREE.Vector3( 1.15, 0.92,  4.45) },
   groundplan: { floor: 'ground', pos: new THREE.Vector3( 0.00, 11.40, 2.85), look: new THREE.Vector3( 0.00, 0.00,  2.10) },
-  bed1:       { floor: 'first',  pos: new THREE.Vector3(-1.15, FF_Y + 1.56, -1.90), look: new THREE.Vector3( 0.55, FF_Y + 0.68, -0.45) },
+  bed1:       { floor: 'first',  pos: new THREE.Vector3( 0.42, FF_Y + 1.56,  0.76), look: new THREE.Vector3(-0.42, FF_Y + 1.00, -1.25) },
   bath:       { floor: 'first',  pos: new THREE.Vector3( 0.04, FF_Y + 1.95,  1.15), look: new THREE.Vector3( 1.22, FF_Y + 0.85,  1.92) },
-  bed2:       { floor: 'first',  pos: new THREE.Vector3(-1.32, FF_Y + 1.54,  3.78), look: new THREE.Vector3( 0.62, FF_Y + 0.70,  4.08) },
+  bed2:       { floor: 'first',  pos: new THREE.Vector3(-1.38, FF_Y + 1.58,  3.68), look: new THREE.Vector3( 0.55, FF_Y + 0.80,  4.38) },
   dollhouse:  { floor: 'both',   pos: new THREE.Vector3(-7.60, 6.20,  6.80), look: new THREE.Vector3( 0.10, 2.25,  1.75) }
 };
 
