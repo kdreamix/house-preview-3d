@@ -324,6 +324,20 @@
 
       <div class="divider"></div>
 
+      <!-- Study & Home Gym Room Layout -->
+      <div>
+        <div class="section-label">
+          <span>Study &amp; Gym Layout</span>
+          <span class="section-badge" id="study-layout-badge">Desk Left</span>
+        </div>
+        <div class="grid-2">
+          <button data-studylayout="desk_left" class="btn study-layout-btn active">Desk Left · Gym Right</button>
+          <button data-studylayout="gym_left" class="btn study-layout-btn">Gym Left · Desk Right</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
       <!-- Lighting -->
       <div>
         <div class="section-label"><span>Atmosphere</span></div>
@@ -620,6 +634,10 @@ let currentRugStyle = 'boucle';
 let currentSkirtingStyle = 'victorian';
 let currentPlasterStyle = 'floral';
 let currentLayoutKey = 'doorway';
+let currentStudyLayout = 'desk_left'; // 'desk_left' | 'gym_left'
+let studyFixturesDeskLeft = null;
+let studyFixturesGymLeft = null;
+const ffLeftWallAttached = [];
 
 // Floor root groups for crisp Ground / First / Full House toggling
 let groundFloorGroup, firstFloorGroup, gfCeilingMesh, ffCeilingMesh;
@@ -2514,53 +2532,107 @@ function buildUpperFloorFurniture(y0) {
   b1Lantern.position.set(0.25, y0 + FF_H - 0.48, -0.68); firstFloorGroup.add(b1Lantern);
 
   // === STUDY & HOME GYM ROOM — SMALLER FRONT BEDROOM (3.73 x 2.54 m, Z: +2.69 .. +5.23, NO BED!) ===
-  // 1. Wall-Mounted Cantilever Floating Oak Desk along Front Window Wall (190 × 54 cm, ZERO legs!)
-  const deskLen = 1.90, deskD = 0.54, deskY = y0 + 0.74, deskCX = -0.88, deskCZ = Z_FRONT - deskD / 2 - 0.01;
-  const floatDesk = new THREE.Mesh(new RoundedBoxGeometry(deskLen, 0.068, deskD, 3, 0.008), oakMat);
-  floatDesk.position.set(deskCX, deskY, deskCZ); floatDesk.castShadow = true; floatDesk.receiveShadow = true;
-  firstFloorGroup.add(floatDesk);
-  // Concealed twin shallow floating drawer fronts + recessed brass finger pulls
-  [-0.48, 0.48].forEach(dx => {
-    addWallBox(firstFloorGroup, 0.72, 0.048, 0.008, deskCX + dx, deskY - 0.004, deskCZ - deskD / 2 - 0.002, new THREE.MeshStandardMaterial({ color: 0xb79060, roughness: 0.5 }));
-  });
-  // Subtle warm under-desk LED strip accent in Evening mode
+  // Shared materials for Study/Gym static fixture variants ("Desk Left · Gym Right" vs "Gym Left · Desk Right")
+  const deskDrawerMat = new THREE.MeshStandardMaterial({ color: 0xb79060, roughness: 0.5 });
   const deskLedMat = new THREE.MeshStandardMaterial({ color: 0xfff0d4, emissive: 0xffb85c, emissiveIntensity: 0 });
-  addWallBox(firstFloorGroup, deskLen - 0.16, 0.010, 0.014, deskCX, deskY - 0.036, deskCZ + deskD / 2 - 0.06, deskLedMat);
   houseNightBulbs.push(deskLedMat);
-
-  // Desktop studio equipment: Ultrawide curved monitor on arm, silver laptop, mechanical keyboard, brass task lamp
   const monScreenMat = new THREE.MeshPhysicalMaterial({ color: 0x10141a, roughness: 0.12, clearcoat: 0.85, envMapIntensity: 1.2 });
-  const monArm = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.34, 10), darkSteelMat);
-  monArm.position.set(deskCX - 0.12, deskY + 0.20, deskCZ + 0.18); firstFloorGroup.add(monArm);
-  const monitor = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.33, 0.022, 2, 0.005), darkSteelMat);
-  monitor.position.set(deskCX - 0.12, deskY + 0.36, deskCZ + 0.12); monitor.castShadow = true; firstFloorGroup.add(monitor);
-  const monFace = new THREE.Mesh(new THREE.PlaneGeometry(0.73, 0.30), monScreenMat);
-  monFace.rotation.y = Math.PI; monFace.position.set(deskCX - 0.12, deskY + 0.36, deskCZ + 0.107); firstFloorGroup.add(monFace);
-  // Keyboard + mouse + open laptop on right side of floating desk
-  addWallBox(firstFloorGroup, 0.34, 0.012, 0.12, deskCX - 0.12, deskY + 0.04, deskCZ - 0.08, new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.5 }));
-  addWallBox(firstFloorGroup, 0.32, 0.010, 0.22, deskCX + 0.52, deskY + 0.039, deskCZ + 0.02, chromeMat);
-  const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.21, 0.008), chromeMat);
-  lapScreen.position.set(deskCX + 0.52, deskY + 0.14, deskCZ + 0.13); lapScreen.rotation.x = -0.22; firstFloorGroup.add(lapScreen);
-  // Minimalist warm desk lamp on left end of floating desk
-  const dLampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.016, 16), darkSteelMat);
-  dLampBase.position.set(deskCX - 0.76, deskY + 0.042, deskCZ + 0.06); firstFloorGroup.add(dLampBase);
-  const dLampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.34, 10), darkSteelMat);
-  dLampStem.position.set(deskCX - 0.76, deskY + 0.21, deskCZ + 0.06); firstFloorGroup.add(dLampStem);
-  const dLampShade = new THREE.Mesh(new THREE.SphereGeometry(0.08, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), darkSteelMat);
-  dLampShade.position.set(deskCX - 0.72, deskY + 0.36, deskCZ + 0.02); firstFloorGroup.add(dLampShade);
-  const dLampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), warmLampMat);
-  dLampBulb.position.set(deskCX - 0.72, deskY + 0.34, deskCZ + 0.02); firstFloorGroup.add(dLampBulb);
+  const kbMat = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.5 });
+  const gymRubberMat = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.92 });
+  const gymMirrorGlassMat = new THREE.MeshPhysicalMaterial({ color: 0xe6edf2, metalness: 0.95, roughness: 0.04, envMapIntensity: 1.65 });
+  const bookMats = [0x2b3845, 0xd8cfc2, 0x7a4f3b, 0x3f5446].map(col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
 
-  // Two matching Floating Oak Wall Shelves on Left Wall above desk (X = -HALF_W + 0.12)
-  [y0 + 1.38, y0 + 1.76].forEach((sy, sIdx) => {
-    const sh = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.034, 1.05, 2, 0.005), oakMat);
-    sh.position.set(-HALF_W + 0.11, sy, 4.40); sh.castShadow = true; sh.receiveShadow = true; firstFloorGroup.add(sh);
-    // Decorative stacked books on floating shelves
-    [0x2b3845, 0xd8cfc2, 0x7a4f3b, 0x3f5446].forEach((col, bi) => {
-      const bh = 0.19 + ((bi + sIdx) % 3) * 0.02;
-      addWallBox(firstFloorGroup, 0.14, bh, 0.026, -HALF_W + 0.11, sy + 0.017 + bh / 2, 4.10 + bi * 0.032 + sIdx * 0.25, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
+  const buildStudyGymFixtures = (mode) => {
+    const grp = new THREE.Group();
+    const isDeskLeft = mode === 'desk_left';
+
+    // 1. Wall-Mounted Cantilever Floating Oak Desk along Front Window Wall (ZERO legs!)
+    const deskLen = isDeskLeft ? 1.90 : 1.78;
+    const deskD = 0.54, deskY = y0 + 0.74, deskCZ = Z_FRONT - deskD / 2 - 0.01;
+    const deskCX = isDeskLeft ? -0.88 : 0.94;
+    const floatDesk = new THREE.Mesh(new RoundedBoxGeometry(deskLen, 0.068, deskD, 3, 0.008), oakMat);
+    floatDesk.position.set(deskCX, deskY, deskCZ); floatDesk.castShadow = true; floatDesk.receiveShadow = true;
+    grp.add(floatDesk);
+
+    // Concealed twin shallow floating drawer fronts
+    const drwOff = isDeskLeft ? 0.48 : 0.44;
+    [-drwOff, drwOff].forEach(dx => {
+      addWallBox(grp, isDeskLeft ? 0.72 : 0.68, 0.048, 0.008, deskCX + dx, deskY - 0.004, deskCZ - deskD / 2 - 0.002, deskDrawerMat);
     });
-  });
+    // Subtle warm under-desk LED strip accent in Evening mode
+    addWallBox(grp, deskLen - 0.16, 0.010, 0.014, deskCX, deskY - 0.036, deskCZ + deskD / 2 - 0.06, deskLedMat);
+
+    // Desktop studio equipment: Ultrawide monitor on arm, mechanical keyboard, silver laptop, warm task lamp
+    const monX = isDeskLeft ? (deskCX - 0.12) : (deskCX + 0.08);
+    const lapX = isDeskLeft ? (deskCX + 0.52) : (deskCX - 0.50);
+    const lampX = isDeskLeft ? (deskCX - 0.76) : (deskCX + 0.70);
+    const lampShadeX = isDeskLeft ? (lampX + 0.04) : (lampX - 0.04);
+
+    const monArm = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.34, 10), darkSteelMat);
+    monArm.position.set(monX, deskY + 0.20, deskCZ + 0.18); grp.add(monArm);
+    const monitor = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.33, 0.022, 2, 0.005), darkSteelMat);
+    monitor.position.set(monX, deskY + 0.36, deskCZ + 0.12); monitor.castShadow = true; grp.add(monitor);
+    const monFace = new THREE.Mesh(new THREE.PlaneGeometry(0.73, 0.30), monScreenMat);
+    monFace.rotation.y = Math.PI; monFace.position.set(monX, deskY + 0.36, deskCZ + 0.107); grp.add(monFace);
+
+    addWallBox(grp, 0.34, 0.012, 0.12, monX, deskY + 0.04, deskCZ - 0.08, kbMat);
+    addWallBox(grp, 0.32, 0.010, 0.22, lapX, deskY + 0.039, deskCZ + 0.02, chromeMat);
+    const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.21, 0.008), chromeMat);
+    lapScreen.position.set(lapX, deskY + 0.14, deskCZ + 0.13); lapScreen.rotation.x = -0.22; grp.add(lapScreen);
+
+    const dLampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.016, 16), darkSteelMat);
+    dLampBase.position.set(lampX, deskY + 0.042, deskCZ + 0.06); grp.add(dLampBase);
+    const dLampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.34, 10), darkSteelMat);
+    dLampStem.position.set(lampX, deskY + 0.21, deskCZ + 0.06); grp.add(dLampStem);
+    const dLampShade = new THREE.Mesh(new THREE.SphereGeometry(0.08, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), darkSteelMat);
+    dLampShade.position.set(lampShadeX, deskY + 0.36, deskCZ + 0.02); grp.add(dLampShade);
+    const dLampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), warmLampMat);
+    dLampBulb.position.set(lampShadeX, deskY + 0.34, deskCZ + 0.02); grp.add(dLampBulb);
+
+    // 2. Two matching Floating Oak Wall Shelves on adjacent side wall above desk
+    const shelfGrp = new THREE.Group();
+    const shelfX = isDeskLeft ? (-HALF_W + 0.11) : (HALF_W - 0.11);
+    const shelfZ = isDeskLeft ? 4.40 : 4.24;
+    [y0 + 1.38, y0 + 1.76].forEach((sy, sIdx) => {
+      const sh = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.034, 1.05, 2, 0.005), oakMat);
+      sh.position.set(shelfX, sy, shelfZ); sh.castShadow = true; sh.receiveShadow = true; shelfGrp.add(sh);
+      bookMats.forEach((bMat, bi) => {
+        const bh = 0.19 + ((bi + sIdx) % 3) * 0.02;
+        addWallBox(shelfGrp, 0.14, bh, 0.026, shelfX, sy + 0.017 + bh / 2, (shelfZ - 0.30) + bi * 0.032 + sIdx * 0.25, bMat);
+      });
+    });
+    grp.add(shelfGrp);
+    if (isDeskLeft) ffLeftWallAttached.push(shelfGrp);
+
+    // 3. Matte-Charcoal Rubber Gym Floor Mat + Full-Height Frameless Gym Mirror on opposite side wall
+    const matW = isDeskLeft ? 1.48 : 1.66;
+    const matD = isDeskLeft ? 2.22 : 1.54;
+    const matX = isDeskLeft ? 1.06 : -0.98;
+    const matZ = isDeskLeft ? 3.96 : 4.41;
+    const gymMatMesh = new THREE.Mesh(new RoundedBoxGeometry(matW, 0.014, matD, 2, 0.004), gymRubberMat);
+    gymMatMesh.position.set(matX, y0 + 0.009, matZ); gymMatMesh.receiveShadow = true;
+    grp.add(gymMatMesh);
+
+    const mirGrp = new THREE.Group();
+    const mirX = isDeskLeft ? (HALF_W - 0.012) : (-HALF_W + 0.012);
+    const mirGlassX = isDeskLeft ? (HALF_W - 0.022) : (-HALF_W + 0.022);
+    const mirZ = isDeskLeft ? 3.96 : 4.39;
+    const gymMirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.016, 1.92, 1.18), darkSteelMat);
+    gymMirrorFrame.position.set(mirX, y0 + 1.06, mirZ); mirGrp.add(gymMirrorFrame);
+    const gymMirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 1.88), gymMirrorGlassMat);
+    gymMirrorGlass.rotation.y = isDeskLeft ? -Math.PI / 2 : Math.PI / 2;
+    gymMirrorGlass.position.set(mirGlassX, y0 + 1.06, mirZ);
+    mirGrp.add(gymMirrorGlass);
+    grp.add(mirGrp);
+    if (!isDeskLeft) ffLeftWallAttached.push(mirGrp);
+
+    return grp;
+  };
+
+  studyFixturesDeskLeft = buildStudyGymFixtures('desk_left');
+  studyFixturesGymLeft = buildStudyGymFixtures('gym_left');
+  studyFixturesGymLeft.visible = false;
+  firstFloorGroup.add(studyFixturesDeskLeft, studyFixturesGymLeft);
 
   // 2. Sculpted Scandinavian Swivel Study Chair (movable!)
   const studyChair = new THREE.Group();
@@ -2578,26 +2650,7 @@ function buildUpperFloorFurniture(y0) {
     arm.position.set(Math.sin(a) * 0.13, 0.055, Math.cos(a) * 0.13); arm.rotation.y = a; studyChair.add(arm);
   }
   registerMovable('study_chair', 'Study · Swivel Desk Chair', studyChair, 0.30, 0.30, { floor: 'first', fixedY: y0, bounds: BOUNDS_BED2 });
-  setItemTransform(furnitureMap.study_chair, deskCX - 0.10, deskCZ - 0.58, 0);
-
-  // === HOME GYM ZONE (Right Half of Study Room: X: +0.25 .. +1.84, Z: +2.78 .. +5.15) ===
-  // 3. Matte-Charcoal Rubber Gym Floor Mat + Full-Height Frameless Gym Mirror on Right Wall
-  const gymMatMesh = new THREE.Mesh(
-    new RoundedBoxGeometry(1.48, 0.014, 2.22, 2, 0.004),
-    new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.92 })
-  );
-  gymMatMesh.position.set(1.06, y0 + 0.009, 3.96); gymMatMesh.receiveShadow = true;
-  firstFloorGroup.add(gymMatMesh);
-
-  // Full-length frameless gym mirror on right wall (X = +1.855, Z = +3.96)
-  const gymMirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.016, 1.92, 1.18), darkSteelMat);
-  gymMirrorFrame.position.set(HALF_W - 0.012, y0 + 1.06, 3.96); firstFloorGroup.add(gymMirrorFrame);
-  const gymMirrorGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.14, 1.88),
-    new THREE.MeshPhysicalMaterial({ color: 0xe6edf2, metalness: 0.95, roughness: 0.04, envMapIntensity: 1.65 })
-  );
-  gymMirrorGlass.rotation.y = -Math.PI / 2; gymMirrorGlass.position.set(HALF_W - 0.022, y0 + 1.06, 3.96);
-  firstFloorGroup.add(gymMirrorGlass);
+  setItemTransform(furnitureMap.study_chair, -0.98, 4.37, 0);
 
   // 4. Adjustable Incline Weight Bench (movable!)
   const bench = new THREE.Group();
@@ -3555,8 +3608,12 @@ const CAMERA_PRESETS = {
 };
 
 function moveToCameraPreset(key, instant = false) {
-  const p = CAMERA_PRESETS[key];
+  let p = CAMERA_PRESETS[key];
   if (!p) return;
+  if (key === 'bed2' && STUDY_GYM_LAYOUTS[currentStudyLayout]) {
+    const camCfg = STUDY_GYM_LAYOUTS[currentStudyLayout].cam;
+    p = { floor: 'first', pos: camCfg.pos, look: camCfg.look };
+  }
   currentCamKey = key;
   if (p.floor) setFloorMode(p.floor);
   if (instant) {
@@ -3569,6 +3626,56 @@ function moveToCameraPreset(key, instant = false) {
     camAnimating = true;
   }
   document.querySelectorAll('.cam-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.cam === key));
+}
+
+// 2 Curated Study & Home Gym Layouts (switch Desk & Gym Zone sides!)
+const STUDY_GYM_LAYOUTS = {
+  desk_left: {
+    badge: 'Desk Left',
+    label: 'Desk Left · Gym Right',
+    cam: { pos: new THREE.Vector3(-1.38, FF_Y + 1.58, 3.68), look: new THREE.Vector3( 0.55, FF_Y + 0.80, 4.38) },
+    items: {
+      study_chair: { x: -0.98, z: 4.37, rot: 0 },
+      gym_bench:   { x:  0.78, z: 3.68, rot: 0.18 },
+      gym_rack:    { x:  1.56, z: 4.02, rot: -Math.PI / 2 },
+      gym_bike:    { x:  0.96, z: 4.78, rot: -Math.PI / 2 }
+    }
+  },
+  gym_left: {
+    badge: 'Gym Left',
+    label: 'Gym Left · Desk Right',
+    cam: { pos: new THREE.Vector3( 1.45, FF_Y + 1.64, 2.95), look: new THREE.Vector3(-0.10, FF_Y + 0.78, 4.50) },
+    items: {
+      study_chair: { x:  1.02, z: 4.37, rot: 0 },
+      gym_rack:    { x: -1.58, z: 4.38, rot: Math.PI / 2 },
+      gym_bench:   { x: -0.64, z: 4.00, rot: -Math.PI / 2 },
+      gym_bike:    { x: -0.68, z: 4.84, rot: -Math.PI / 2 }
+    }
+  }
+};
+
+function applyStudyGymLayout(key, opts = {}) {
+  const cfg = STUDY_GYM_LAYOUTS[key];
+  if (!cfg) return;
+  currentStudyLayout = key;
+  if (studyFixturesDeskLeft) studyFixturesDeskLeft.visible = (key === 'desk_left');
+  if (studyFixturesGymLeft)  studyFixturesGymLeft.visible  = (key === 'gym_left');
+
+  if (!opts.skipMoveItems) {
+    Object.entries(cfg.items).forEach(([id, t]) => {
+      const entry = furnitureMap[id];
+      if (entry) setItemTransform(entry, t.x, t.z, t.rot);
+    });
+  }
+
+  const badge = document.getElementById('study-layout-badge');
+  if (badge) badge.textContent = cfg.badge;
+  document.querySelectorAll('.study-layout-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.studylayout === key));
+
+  if (!opts.skipCam && (currentCamKey === 'bed2' || activeFloor === 'ground')) {
+    moveToCameraPreset('bed2', !!opts.instantCam);
+  }
+  if (!opts.silent) showToast('Study & Gym: ' + cfg.label);
 }
 
 // 8 Curated Reception Room Layout Presets tuned to exact floor plan dimensions (3.73 × 4.62 m)
@@ -3769,7 +3876,8 @@ function serializeState() {
   return {
     p: pos, sc: currentSofaColor, sl: currentSofaLegs, sp: currentSofaPiping ? 1 : 0,
     rs: currentRugStyle, rv: rugVisible ? 1 : 0, sk: currentSkirtingStyle, pl: currentPlasterStyle,
-    cv: chairsVisible ? 1 : 0, n: isNight ? 1 : 0, fl: activeFloor, cam: currentCamKey, lk: currentLayoutKey
+    cv: chairsVisible ? 1 : 0, n: isNight ? 1 : 0, fl: activeFloor, cam: currentCamKey, lk: currentLayoutKey,
+    slk: currentStudyLayout
   };
 }
 
@@ -3779,6 +3887,9 @@ function applyStateObject(d) {
     currentLayoutKey = d.lk;
     document.getElementById('layout-desc').textContent = LAYOUT_PRESETS[d.lk].desc;
     document.querySelectorAll('.layout-btn').forEach(b => b.classList.toggle('active', b.dataset.layout === currentLayoutKey));
+  }
+  if (d.slk && STUDY_GYM_LAYOUTS[d.slk]) {
+    applyStudyGymLayout(d.slk, { silent: true, skipMoveItems: true, skipCam: true });
   }
   if (d.p) {
     Object.entries(d.p).forEach(([id, arr]) => {
@@ -3942,6 +4053,7 @@ function init() {
   setSofaPiping(currentSofaPiping);
   setLighting(false);
   applyLayout('doorway', true);
+  applyStudyGymLayout('desk_left', { silent: true, skipCam: true });
   setFloorMode('ground');
 
   // Restore from URL share hash first, otherwise localStorage
@@ -3992,9 +4104,14 @@ function bindUI() {
   document.querySelectorAll('.plaster-style-btn').forEach(btn => btn.addEventListener('click', () => rebuildPlasterStyle(btn.dataset.plaster)));
 
   document.querySelectorAll('.layout-btn').forEach(btn => btn.addEventListener('click', () => applyLayout(btn.dataset.layout)));
+  document.querySelectorAll('.study-layout-btn').forEach(btn => btn.addEventListener('click', () => applyStudyGymLayout(btn.dataset.studylayout)));
   document.getElementById('btn-drag-lock').addEventListener('click', () => setDragLock(!dragLock));
   document.getElementById('btn-save-layout').addEventListener('click', saveCurrentLayout);
-  document.getElementById('btn-reset-layout').addEventListener('click', () => { applyLayout(currentLayoutKey, true); showToast('Reset to preset layout'); });
+  document.getElementById('btn-reset-layout').addEventListener('click', () => {
+    applyLayout(currentLayoutKey, true);
+    applyStudyGymLayout(currentStudyLayout, { silent: true, skipCam: true });
+    showToast('Reset to preset layout');
+  });
   document.getElementById('btn-share-link').addEventListener('click', shareCurrentLink);
 
   document.getElementById('btn-rot-ccw45').addEventListener('click', () => rotateSelectedBy(-45));
@@ -4043,6 +4160,7 @@ function animate() {
   const cutawayLeft = (activeFloor === 'both' && camera.position.x < -HALF_W - 0.6);
   if (gfLeftWallMesh) gfLeftWallMesh.visible = !cutawayLeft;
   if (ffLeftWallMesh) ffLeftWallMesh.visible = !cutawayLeft;
+  ffLeftWallAttached.forEach(obj => { obj.visible = !cutawayLeft; });
 
   controls.update();
   renderer.render(scene, camera);
